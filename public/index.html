@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="tr" data-th="neon">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Neon Tetris Arena</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/theme.css">
+</head>
+<body data-v="page">
+<div class="stage">
+  <header>
+    <h1><a href="/" data-l>NEON TETRİS</a></h1>
+    <nav id="nav"><a data-l href="/">Ana Sayfa</a><a data-l href="/modes">Modlar</a><a data-l href="/game/classic">Oyna</a><a data-l href="/account">Hesabım</a><a data-l href="/settings">Ayarlar</a></nav>
+    <div id="mini" hidden><span id="miniT"></span><button class="btn" id="miniBtn" type="button" aria-label="Müziği duraklat">⏸</button></div>
+    <button class="btn" id="vidBtn" type="button" aria-label="Medya paneli">🎛</button>
+    <a class="btn" id="profBtn" data-l href="/account">👤</a>
+  </header>
+  <main id="view" class="pg"></main>
+  <div id="boot" aria-live="polite"><div class="spin"></div><p>Yükleniyor…</p></div>
+  <div class="main" id="gameHost">
+    <section class="left" id="rail">
+      <div class="mbar"><button class="btn" id="mclose" type="button">▲ Kapat (medya çalmaya devam eder)</button></div>
+      <div id="screen" aria-label="Video"></div>
+      <div id="vctl" hidden>
+        <button class="btn" id="vBack" type="button" aria-label="10 sn geri" title="10 sn geri">⏪ 10</button>
+        <button class="btn" id="vPlay" type="button" aria-label="Oynat/Duraklat" title="Oynat / Duraklat">▶</button>
+        <button class="btn" id="vFwd" type="button" aria-label="10 sn ileri" title="10 sn ileri">10 ⏩</button>
+        <span id="vTime">0:00 / 0:00</span>
+        <input id="vSeek" type="range" min="0" max="1000" value="0" aria-label="Video zaman çizelgesi">
+      </div>
+      <div class="dkbar">
+        <button class="btn" type="button" data-dk="vid">🎬 Video</button>
+        <button class="btn" type="button" data-dk="col">🎨 Renk</button>
+        <button class="btn" type="button" id="openPl">📻 Radyo</button>
+        <button class="btn" type="button" id="clr">🧹 Temizle</button>
+      </div>
+      <div class="dk" id="dk-vid" hidden>
+        <div class="dkh">Video ve ses</div>
+        <label class="btn">🎬 Video seç / değiştir<input id="fvid" type="file" accept="video/*" hidden></label>
+        <button class="btn" id="vRm" type="button">✕ Videoyu kaldır</button>
+        <div class="seg" role="group" aria-label="Ses kaynağı">
+          <button type="button" class="on" data-act="vmode" data-v="own">🔊 Videonun kendi sesi</button>
+          <button type="button" data-act="vmode" data-v="split">✂ Video ve sesi ayır</button>
+        </div>
+        <div id="aud-sec" hidden>
+          <label class="btn">🎵 Ses dosyası seç / değiştir<input id="faud" type="file" accept="audio/*,video/mp4" hidden></label>
+          <div class="r"><button class="btn" id="aPlay" type="button" aria-label="Ses oynat/duraklat">▶</button><span id="mname" class="dim"></span><button class="btn" id="aRm" type="button">✕ Sesi kaldır</button></div>
+        </div>
+        <div class="dim">Video sesi ve diğer seviyeler sağ alttaki ses mikserindedir.</div>
+      </div>
+      <div class="dk" id="dk-col" hidden>
+        <div class="dkh">Renk ve video efektleri</div>
+        <div class="r"><span>Vurgu rengi</span><input id="col" type="color" value="#00f0ff"></div>
+        <label class="r"><span>Videodan otomatik renk</span><input type="checkbox" data-fx="auto"></label>
+        <label class="r"><span>Bas efekti</span><input type="checkbox" data-fx="bass"></label>
+        <label class="r"><span>Video efekt şiddeti</span><input type="range" min="0" max="100" value="60" data-fx="vfx"><b>60%</b></label>
+      </div>
+      <div id="vibe"></div>
+    </section>
+    <section class="game">
+      <div id="boardWrap"><canvas id="board" width="300" height="600"></canvas>
+        <div id="overlay"><h2 id="ovT"></h2><p id="ovD"></p><p><b>Enter</b> ile başla</p></div></div>
+      <div class="side">
+        <div class="box"><h3>Sıradaki</h3><canvas id="next" width="120" height="180"></canvas></div>
+        <div class="box"><h3>Saklanan</h3><canvas id="hold" width="120" height="60"></canvas></div>
+        <div class="box">
+          <div class="stat"><span>Skor</span><span id="score">0</span></div>
+          <div class="stat"><span>Seviye</span><span id="level">1</span></div>
+          <div class="stat"><span>Satır</span><span id="lines">0</span></div>
+          <div class="stat"><span>Süre</span><span id="time">0:00</span></div>
+          <div class="stat"><span>Rekor</span><span id="best">0</span></div>
+        </div>
+        <div class="box" id="help" style="font-size:12px;line-height:1.7;color:var(--dim)"></div>
+      </div>
+    </section>
+    <div class="gb" id="gb">
+      <div class="gbrow">
+        <div class="dpad">
+          <button class="dp up" data-a="hard" aria-label="Anında bırak">▲</button>
+          <button class="dp lf" data-a="left" aria-label="Sola">◀</button>
+          <span class="dp ctr"></span>
+          <button class="dp rt" data-a="right" aria-label="Sağa">▶</button>
+          <button class="dp dn" data-a="soft" aria-label="Hızlı düş">▼</button>
+        </div>
+        <div class="abs">
+          <button class="ab hold" data-a="hold" aria-label="Sakla"><b>⇄</b><small>SAKLA</small></button>
+          <button class="ab rotb" data-a="ccw" aria-label="Ters döndür"><b>↺</b><small>TERS</small></button>
+          <button class="ab rota" data-a="cw" aria-label="Döndür"><b>↻</b><small>DÖNDÜR</small></button>
+        </div>
+      </div>
+      <div class="mid">
+        <button class="pill" data-a="pause">BAŞLAT / DUR</button>
+        <button class="pill" data-a="music">MÜZİK</button>
+        <span class="cap">▲ bırak · ▼ hızlı düş</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="sndDock">
+  <div class="sndCard" id="sndCard">
+    <button class="sndFab" id="sndFab" type="button" title="Ses Kontrolü" aria-label="Ses Kontrolü"><span class="ico" id="sndIcon">🔊</span><span class="arw">˄</span></button>
+    <div class="sndInner">
+      <div class="sndHead"><span>SES MİKSERİ</span><span style="font-size:10px;color:var(--dim)">CANLI</span></div>
+      <label class="srow"><span>Ana Ses</span><input type="range" min="0" max="100" value="100" data-fx="vol"><b>100%</b></label>
+      <label class="srow"><span>Video</span><input type="range" min="0" max="100" value="100" data-fx="vsnd"><b>100%</b></label>
+      <label class="srow"><span>Harici Ses</span><input type="range" min="0" max="100" value="80" data-fx="avol"><b>80%</b></label>
+      <label class="srow"><span>Radyo</span><input type="range" min="0" max="100" value="70" data-fx="rvol"><b>70%</b></label>
+      <label class="srow"><span>Oyun Müziği</span><input type="range" min="0" max="100" value="100" data-fx="mvol"><b>100%</b></label>
+      <label class="srow"><span>Efekt Sesi</span><input type="range" min="0" max="100" value="100" data-fx="svol"><b>100%</b></label>
+    </div>
+  </div>
+</div>
+<button class="plTab" id="plTab" type="button" title="Radyo" aria-label="Radyo"><span class="arw">‹</span><span class="ico">📻</span></button>
+<aside class="plDrawer" id="plDrawer" aria-label="Radyo Paneli">
+  <div class="plHeader">
+    <div class="plTitleWrap"><div class="plArt">📻</div><div><h2 id="plHeaderTitle">Radyo</h2><p id="plSubInfo">Bir radyo seç</p></div></div>
+    <button class="btn" id="plClose" type="button" title="Kapat">✕</button>
+  </div>
+  <div id="plList"></div>
+  <div id="plNote"></div>
+  <div class="plPlayerBar">
+    <div class="plTransport">
+      <button class="btn" id="pPrev" type="button" title="Önceki">⏮</button>
+      <button class="btn" id="pPlay" type="button" title="Oynat / Duraklat">▶</button>
+      <button class="btn" id="pNext" type="button" title="Sonraki">⏭</button>
+    </div>
+    <div class="plTransport">
+      <button class="btn" id="pShuf" type="button" title="Karıştır">🔀 Karışık</button>
+      <button class="btn" id="pLoop" type="button" title="Döngü">🔁 Döngü</button>
+    </div>
+  </div>
+</aside>
+<script src="/js/config.js"></script>
+<script src="/js/game.js"></script>
+<script src="/js/app.js"></script>
+</body>
+</html>

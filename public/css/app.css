@@ -1,0 +1,82 @@
+/* Sayfa katmanı, medya paneli, tema entegrasyonu. base.css'teki oyun stilleri korunur. */
+[hidden]{display:none!important}
+html{height:auto}
+body{height:auto;min-height:100%;overflow-x:hidden;overflow-y:auto}
+body[data-v=game]{height:100dvh;overflow:hidden}
+body[data-v=game] .stage{height:100%}
+body[data-v=page] .stage{height:auto;min-height:100dvh}
+header{align-items:center}
+header h1 a{color:inherit;text-decoration:none}
+#nav{display:flex;gap:4px;flex-wrap:wrap}
+#nav a{color:var(--dim);text-decoration:none;font-size:14px;padding:6px 10px;border-radius:8px;border:1px solid transparent}
+#nav a:hover{color:var(--text)}
+#nav a.on{color:var(--acc);border-color:var(--line);background:var(--panel)}
+#profBtn{margin-left:auto;text-decoration:none}
+#mini{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text);border:1px solid var(--acc);border-radius:999px;padding:2px 4px 2px 10px;background:var(--panel)}
+#mini .btn{padding:3px 8px;border-radius:999px}
+body:not([data-v=game]) #vidBtn{display:none!important}
+.pg{max-width:1000px;width:100%;margin:0 auto;padding:6px 2px 40px;display:flex;flex-direction:column;gap:14px}
+body[data-v=game] .pg{display:none}
+.pg h2{margin:4px 0;color:var(--acc)}.pg h3{margin:0 0 10px;font-size:15px;color:var(--text)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.card.warn{border-color:var(--acc)}
+.dim{color:var(--dim);font-size:13px;line-height:1.5}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.grid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.kpi span{font-size:12px;color:var(--dim)}.kpi b{display:block;font-size:24px;margin-top:4px;font-variant-numeric:tabular-nums}
+.hero{padding:28px 22px;background:linear-gradient(135deg,var(--s2),var(--panel))}
+.hero h2{font-size:30px;text-shadow:0 0 calc(10px + var(--pulse)*20px) var(--acc)}.hero p{max-width:560px;color:var(--dim);line-height:1.6}
+.welcome{max-width:440px;margin:8vh auto 0;text-align:center}.welcome .btn{display:block;width:100%;margin:10px 0;padding:12px;text-decoration:none}
+.pg-s{max-width:460px;margin:0 auto;width:100%;display:flex;flex-direction:column;gap:12px}
+a.btn{text-decoration:none;display:inline-block}
+.mc2{display:flex;flex-direction:column;gap:6px;text-decoration:none;color:var(--text);border-color:var(--c);transition:transform .15s}
+.mc2:hover{transform:translateY(-2px)}.mc2 .mi{font-size:28px}.mc2 b{color:var(--c);font-size:18px}.mc2 p{margin:0;font-size:13px;color:var(--dim);line-height:1.45}.mc2 small{color:var(--text);font-size:12px}
+input,select{font:inherit;color:var(--text);background:var(--s1);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}
+.auth{display:flex;flex-direction:column;gap:10px}.auth>div{display:flex;flex-direction:column;gap:10px}.tabs{display:flex!important;flex-direction:row!important;gap:6px!important}
+.rw{display:grid;grid-template-columns:1fr minmax(120px,220px) 44px;gap:10px;align-items:center;margin:8px 0;font-size:14px}
+.rw input[type=checkbox]{justify-self:end;width:20px;height:20px;accent-color:var(--acc)}
+.rw input[type=range]{accent-color:var(--acc);padding:0}.rw b{text-align:right;font-variant-numeric:tabular-nums}
+.rw>input:not([type]),.rw>input[type=text],.rw>select{grid-column:2/4}
+.themes{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.th{font:inherit;color:var(--text);background:var(--b);border:2px solid var(--line);border-radius:12px;padding:14px;cursor:pointer;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.th i{width:100%;height:26px;border-radius:6px;background:linear-gradient(90deg,var(--a),transparent);box-shadow:0 0 14px var(--a)}.th b{color:var(--a)}
+.th.on{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px 6px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--dim);font-weight:500}
+.pbar{height:4px;background:var(--s3);border-radius:4px;margin-top:5px;min-width:80px}.pbar i{display:block;height:100%;background:var(--acc);border-radius:4px}
+.bars{display:flex;gap:4px;align-items:flex-end;height:110px}.bc{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px}.bc i{display:block;width:100%;background:var(--acc);border-radius:3px 3px 0 0;opacity:.85}.bc small{font-size:9px;color:var(--dim)}
+.trend{width:100%;height:110px}
+/* medya paneli */
+.left{flex:0 0 300px;min-width:0;max-width:340px;align-self:stretch;overflow:auto;justify-content:flex-start;gap:8px;padding:8px;border:0}
+#screen{display:none;aspect-ratio:9/16;height:min(46dvh,480px);width:auto;max-width:100%;margin:0 auto;border-radius:12px;overflow:hidden;background:#000}
+#screen.has{display:flex}#screen video{width:100%;height:100%;object-fit:cover;transition:filter .3s}
+.dkbar{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.dkbar .btn{padding:7px 2px;font-size:12px;text-align:center}.dkbar .btn.on{border-color:var(--acc);color:var(--acc)}
+.dk{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;font-size:12px}
+.dkh{font-weight:700;color:var(--acc);display:flex;justify-content:space-between;gap:8px}.dkh small{font-weight:400;color:var(--dim)}
+.dk .r{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;color:var(--dim)}.dk .r span{flex:1;white-space:nowrap}.dk .r input[type=range]{flex:1.4;min-width:60px;accent-color:var(--acc);padding:0}.dk .r b{width:34px;text-align:right;color:var(--text)}
+.dk .btn{padding:6px 9px}.dk label.btn{text-align:center;cursor:pointer}
+.chips{display:flex;flex-wrap:wrap;gap:5px}.chip{font:inherit;font-size:12px;color:var(--text);background:var(--s2);border:1px solid var(--line);border-radius:999px;padding:4px 10px;cursor:pointer}
+.chip.on{border-color:var(--c,var(--acc));color:var(--c,var(--acc))}.chip.live{background:color-mix(in srgb,var(--c) 22%,transparent)}
+#rtr{display:flex;flex-direction:column;gap:2px}#rtr .pi{width:100%;background:none;border:0;color:inherit;font:inherit;text-align:left}#rtr .pi small{color:var(--dim);font-size:10px}#rtr .pi:disabled{opacity:.45;cursor:not-allowed}
+#vibe{font-size:12px;color:var(--acc);min-height:16px}
+/* tema -> video görüntüsü (arayüz, oyun blokları ve video aynı data-th'den yönetilir) */
+html[data-th=neon] #screen video{filter:saturate(1.45) contrast(1.1)}
+html[data-th=neon] #screen.has{box-shadow:0 0 28px color-mix(in srgb,var(--acc) 50%,transparent)}
+html[data-th=bw] #screen video{filter:grayscale(1) contrast(1.12)}
+html[data-th=pastel] #screen video{filter:saturate(.7) brightness(1.12) contrast(.88) sepia(.1)}
+@media (max-width:860px){
+  #nav{order:5;width:100%;overflow-x:auto;flex-wrap:nowrap}header{flex-wrap:wrap!important}
+  .rw{grid-template-columns:1fr 1fr 40px}
+  .left{flex:none;max-width:none;width:100%;max-height:92%;background:var(--bg)}
+  #screen{height:34dvh}
+  body[data-v=game] header{flex-wrap:nowrap!important}body[data-v=game] #nav{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+body:not([data-v=game]) .sndDock,body:not([data-v=game]) .plTab,body:not([data-v=game]) .plDrawer{display:none}
+#vctl{display:grid;grid-template-columns:auto auto auto 1fr;gap:6px;align-items:center;font-size:12px;color:var(--dim)}
+#vctl .btn{padding:6px 9px}#vctl #vTime{text-align:right;font-variant-numeric:tabular-nums}#vSeek{grid-column:1/-1;width:100%;accent-color:var(--acc);padding:0;margin:0}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}.seg button{font:inherit;font-size:12px;padding:8px 6px;color:var(--text);background:var(--s2);border:1px solid var(--line);border-radius:10px;cursor:pointer}
+.seg button.on{border-color:var(--acc);color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+#aud-sec{display:flex;flex-direction:column;gap:8px}#aud-sec .r span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

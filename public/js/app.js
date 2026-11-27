@@ -1,0 +1,299 @@
+/* Neon Tetris Arena – uygulama katmanı: router · hesap · oturum/istatistik · medya · sayfalar
+   Oyun motoru js/game.js'tedir (global değişkenlerini paylaşır: mode, state, score, FX, prof, user, sb ...). */
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const lsGet=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const fmtN=n=>Math.round(n||0).toLocaleString('tr-TR');
+const fmtD=t=>t?new Date(t).toLocaleDateString('tr-TR',{day:'numeric',month:'short',year:'numeric'}):'—';
+const loadScript=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)});
+const MODE_IC={classic:'🧱',assist:'🧠',aiplay:'🤖',sprint:'⏱',zen:'🧘',chaos:'🗑'};
+const MODE_CL={classic:['#35e6ff','#06182a'],assist:['#ffd23f','#2a2208'],aiplay:['#b66bff','#1a0a2e'],sprint:['#ff4d6d','#2a0a12'],zen:['#4dff88','#07241a'],chaos:['#ff9a3d','#2a1608']};
+const acts={};
+const nm=m=>(MODES[m]||[m])[0];
+
+/* ================= OTURUM TAKİBİ + İSTATİSTİK ================= */
+const Sess=(()=>{
+  let ss=null,iv=0,db=[],flushing=false;
+  const pk=u=>u==='g'?'nt_s_g':'nt_p_'+u,uid=()=>user?user.id:'g';
+  const rid=()=>crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c=='x'?r:r&3|8).toString(16)});
+  const all=()=>{const m=new Map();(uid()==='g'?lsGet(pk('g'),[]):[...db,...lsGet(pk(uid()),[])]).forEach(s=>m.set(s.id,s));return[...m.values()]};
+  const ck=()=>{if(ss)lsSet('nt_active',{...ss,uid:uid(),d:Math.round(elapsed),score,lines,level})};
+  function begin(){if(mode==='aiplay')return;end(false);ss={id:rid(),mode,started_at:new Date().toISOString()};clearInterval(iv);iv=setInterval(ck,5000);ck()}
+  function end(done){if(!ss)return;const s={id:ss.id,mode:ss.mode,started_at:ss.started_at,duration_seconds:Math.round(elapsed),score,lines,level,completed:!!done};ss=null;clearInterval(iv);try{localStorage.removeItem('nt_active')}catch(e){}
+    if(s.duration_seconds<3&&!done)return;commit(s,uid())}
+  function commit(s,u){const l=lsGet(pk(u),[]);if(!l.some(x=>x.id===s.id)){l.push(s);lsSet(pk(u),l.slice(-500))}
+    if(u!=='g'&&user&&user.id===u)flush();Pg.live&&Pg.live()}
+  async function flush(){if(!sb||!user||flushing)return;const u=user.id,p=lsGet(pk(u),[]);if(!p.length)return;flushing=true;
+    try{const r=await sb.from('game_sessions').upsert(p.map(s=>({...s,user_id:u})),{onConflict:'id',ignoreDuplicates:true});
+      if(r.error){note('İstatistik şimdilik kaydedilemedi, tekrar denenecek.');return}
+      const ids=new Set(p.map(s=>s.id));db=[...db.filter(x=>!ids.has(x.id)),...p];lsSet(pk(u),lsGet(pk(u),[]).filter(x=>!ids.has(x.id)));
+      sb.from('profiles').upsert({id:u,last_mode:p[p.length-1].mode,updated_at:new Date().toISOString()}).then(()=>{})}
+    finally{flushing=false}}
+  async function load(){db=[];if(!sb||!user)return;const r=await sb.from('game_sessions').select('id,mode,started_at,duration_seconds,score,lines,level,completed').order('started_at',{ascending:false}).limit(5000);if(!r.error)db=r.data||[]}
+  function recover(){const a=lsGet('nt_active',null);try{localStorage.removeItem('nt_active')}catch(e){}
+    if(a&&a.id&&a.d>=3)commit({id:a.id,mode:a.mode,started_at:a.started_at,duration_seconds:a.d,score:a.score||0,lines:a.lines||0,level:a.level||1,completed:false},a.uid||'g')}
+  const bestOf=m=>all().filter(s=>s.mode===m).reduce((a,s)=>Math.max(a,s.score||0),0);
+  function calc(L=all()){L=L.filter(s=>s.duration_seconds>=3||s.completed);const T={time:0,games:L.length,score:0,cn:0,max:0,per:{},last:null,most:null};let lt=0;
+    for(const s of L){const p=T.per[s.mode]||(T.per[s.mode]={time:0,plays:0,max:0,sum:0,n:0,last:0});const t=+new Date(s.started_at);
+      p.time+=s.duration_seconds;p.plays++;p.max=Math.max(p.max,s.score);p.last=Math.max(p.last,t);T.time+=s.duration_seconds;T.max=Math.max(T.max,s.score);
+      if(s.completed){p.sum+=s.score;p.n++;T.score+=s.score;T.cn++}if(t>lt){lt=t;T.last=s.mode}}
+    T.avg=T.cn?T.score/T.cn:0;let mp=0;for(const m in T.per)if(T.per[m].plays>mp){mp=T.per[m].plays;T.most=m}return T}
+  const reset=()=>{db=[]};
+  addEventListener('pagehide',()=>end(false));
+  addEventListener('online',flush);
+  return{begin,end,flush,load,recover,all,calc,bestOf,reset,commit,pk}
+})();
+
+/* ================= HESAP ================= */
+const Auth=(()=>{
+  const A={p:null,booted:false};
+  A.label=()=>user?(A.p&&(A.p.username||A.p.name))||user.email||'Hesap':(lsGet('ntwel','')?'Misafir':'Giriş');
+  A.out=false;const SITE=()=>(window.CFG&&CFG.siteUrl)||location.origin;A.site=SITE;
+  A.init=async()=>{if(!window.CFG||!CFG.url||!CFG.key)return;
+    try{await Promise.race([loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js'),new Promise((_,j)=>setTimeout(j,8000))]);
+      sb=supabase.createClient(CFG.url,CFG.key);const r=await sb.auth.getSession();if(r.data.session){user=r.data.session.user;await A.onUser()}
+      sb.auth.onAuthStateChange((ev,ses)=>{const u=ses?ses.user:null;console.info('[auth]',ev,u?u.id:null);if((u&&u.id)!==(user&&user.id)){if(!u&&user&&!A.out)note('Oturumun sona erdi. Devam etmek için tekrar giriş yap.');user=u;A.onUser()}})}
+    catch(e){sb=null;note('Hesap sunucusuna bağlanılamadı; misafir olarak devam edebilirsin.')}};
+  let oq=Promise.resolve();A.onUser=()=>oq=oq.then(()=>A._u()).catch(e=>console.error('[auth] onUser',e));
+  A._u=async()=>{try{if(user){lsSet('ntwel','u');loadProf('u_'+user.id);await A.profile();await Sess.load();await Sess.flush();
+        if(lsGet('nt_s_g',[]).length&&['/login','/welcome','/'].includes(location.pathname))history.replaceState(null,'','/account')}
+      else{A.p=null;Sess.reset();loadProf('guest')}}catch(e){note('Hesap verisi alınamadı.')}
+    renderHdr();if(A.booted)await Rt.render()};
+  A.profile=async()=>{const r=await sb.from('profiles').select('*').eq('id',user.id).maybeSingle();let p=r.data;
+    if(!p){const meta=user.user_metadata||{};let base=(meta.username||(user.email||'oyuncu').split('@')[0]).toLowerCase().replace(/[^a-z0-9_]/g,'').slice(0,16);if(base.length<3)base+='oyuncu';
+      for(let i=0;i<4&&!p;i++){const u=i?base+(1000+Math.floor(Math.random()*9000)):base;
+        const w=await sb.from('profiles').insert({id:user.id,name:meta.full_name||meta.username||base,username:u,theme:{...FX}}).select().maybeSingle();
+        if(!w.error)p=w.data;else if(w.error.code!=='23505')break}}
+    A.p=p;if(p){prof.name=p.name||prof.name;const th=p.theme||{};Object.keys(th).forEach(k=>{if(k[0]!=='_')FX[k]=th[k]});resetTheme();syncAudioUI()}};
+  A.migrate=async()=>{const g=lsGet('nt_s_g',[]);if(!g.length||!user)return 0;
+    const r=await sb.from('game_sessions').upsert(g.map(s=>({...s,user_id:user.id})),{onConflict:'id',ignoreDuplicates:true});
+    if(r.error)throw r.error;lsSet('nt_s_g_bak',g);lsSet('nt_s_g',[]);await Sess.load();return g.length};
+  return A})();
+let cst=0;const cloudSoon=()=>{clearTimeout(cst);cst=setTimeout(cloudSave,2500)};
+async function cloudSave(){if(!sb||!user)return;const r=await sb.from('profiles').upsert({id:user.id,name:prof.name,theme:{...prof.th},last_mode:mode,updated_at:new Date().toISOString()});if(r.error)note('Ayarlar hesaba kaydedilemedi: '+r.error.message)}
+
+/* ================= MEDYA (video · harici ses · radyo – bağımsız) ================= */
+const RAD=[
+['Rock','🎸','#ff3b3b','#2a0508','rock','Sert, kontrastlı, enerjik','repeating-linear-gradient(135deg,#ffffff0b 0 6px,transparent 6px 14px)',["Queen – Don't Stop Me Now",'AC/DC – Thunderstruck','Foo Fighters – Everlong']],
+['Metal','🤘','#c9ccd6','#15151b','metal','Karanlık, soğuk çelik','repeating-linear-gradient(90deg,#ffffff0d 0 2px,transparent 2px 10px)',['Metallica – Master of Puppets','Iron Maiden – The Trooper','Black Sabbath – Paranoid']],
+['Pop','💖','#ff6ec7','#2a0a24','pop','Parlak, neşeli, şeker pembe','radial-gradient(#ffffff14 2px,transparent 3px) 0 0/18px 18px',['The Weeknd – Blinding Lights','Dua Lipa – Levitating','Harry Styles – As It Was']],
+['Hip-Hop','🎤','#ffc83d','#1d0f2b','hiphop','Sokak ritmi, altın ve mor','linear-gradient(0deg,#ffffff0a 1px,transparent 1px) 0 0/100% 14px',['Eminem – Lose Yourself','Kendrick Lamar – HUMBLE.','Travis Scott – SICKO MODE']],
+['Elektronik','⚡','#35e6ff','#06182a','edm','Dans pisti, elektrik mavisi','repeating-linear-gradient(0deg,#35e6ff10 0 2px,transparent 2px 8px)',['Daft Punk – Harder, Better, Faster, Stronger','Avicii – Levels',"Swedish House Mafia – Don't You Worry Child"]],
+['Synthwave','🌆','#ff5fd2','#1b0638','synth','Retro-fütüristik neon ufuk','linear-gradient(#ff5fd218 1px,transparent 1px) 0 0/100% 16px,linear-gradient(90deg,#6b8bff18 1px,transparent 1px) 0 0/16px 100%',['Kavinsky – Nightcall','The Midnight – Sunset','Carpenter Brut – Turbo Killer']],
+['Lo-fi','☕','#b9a6ea','#1f1b30','lofi','Sakin, soluk mor ve pastel mavi, sıcak ışık','radial-gradient(circle at 80% 10%,#ffcf9f22,transparent 45%)',['Nujabes – Feather','Tomppabeats – Monday Loop','Jinsang – Affection']],
+['Jazz','🎷','#f0a830','#0b1a33','jazz','Duman, bakır ve gece mavisi','radial-gradient(circle at 20% 0,#f0a83022,transparent 50%)',['Dave Brubeck – Take Five','Miles Davis – So What','Nina Simone – Feeling Good']],
+['Klasik','🎻','#d4af6a','#241a12','klasik','Zarif; koyu kahve, krem ve altın','linear-gradient(135deg,#f5e9c814,transparent 40%)',['Beethoven – Für Elise','Vivaldi – Yaz (Dört Mevsim)','Mozart – Eine kleine Nachtmusik']],
+['Türkçe','🇹🇷','#2ec4b6','#0f2a2d','turkce','Sıcak, nostaljik, turkuaz','radial-gradient(circle at 90% 100%,#e63946 0,transparent 35%)',['Tarkan – Şımarık','Sezen Aksu – Gesi Bağları','Barış Manço – Gülpembe']]
+].map(([n,i,c1,c2,d,mood,pat,t])=>({n,i,c1,c2,d,mood,pat,t,ok:null}));
+
+const Media=(()=>{
+  const M={v:null,a:null,r:null,vu:null,au:null,auu:null,ri:-1,ti:-1,ex:-1,vz:false,seeking:false,src:null};
+  const src=(ri,ti)=>'/m/'+RAD[ri].d+'/'+(ti+1)+'.mp3',playing=e=>!!e&&!e.paused&&!e.ended&&e.readyState>0;
+  const tf=s=>isFinite(s)?(s/60|0)+':'+String(s%60|0).padStart(2,'0'):'0:00';
+  /* Her medya öğesi: kaynak -> analiz -> ses seviyesi (Gain) -> hoparlör. Analiz, ses seviyesinden bağımsızdır. */
+  function wire(el){if(el._g)return el._g;audio();if(!ac)return null;
+    try{const s=ac.createMediaElementSource(el),an=ac.createAnalyser(),g=ac.createGain();an.fftSize=2048;an.smoothingTimeConstant=.35;an.minDecibels=-85;an.maxDecibels=-15;
+      s.connect(an);an.connect(g);g.connect(ac.destination);el._an=an;el._g=g;if(ac.state==='suspended')ac.resume();return g}catch(e){return null}}
+  function setGain(el,v){if(!el)return;v=Math.max(0,Math.min(1,v));if(el._g){el.volume=1;el.muted=false;el._g.gain.value=v}else{el.volume=v;el.muted=v===0}}
+  const vEff=()=>FX.vmode==='split'||M.vz?0:(FX.vsnd??100);
+  function vol(){const m=(FX.vol??100)/100;
+    if(M.v){setGain(M.v,m*vEff()/100);if(FX.vmode==='split')M.v.muted=true}
+    setGain(M.a,m*(FX.avol??80)/100);setGain(M.r,m*(FX.rvol??70)/100);
+    document.querySelectorAll('.sndInner [data-fx],#rail [data-fx]').forEach(i=>{const k=i.dataset.fx;if(i.type==='checkbox'){i.checked=!!FX[k];return}
+      const v=k==='vsnd'?vEff():(FX[k]??0);i.value=v;const b=i.parentNode.querySelector('b');if(b)b.textContent=v+'%';if(k==='vsnd')i.disabled=FX.vmode==='split'});
+    const mm=FX.vol??100,ic=$('sndIcon');if(ic)ic.textContent=mm===0?'🔇':mm<45?'🔉':'🔊';ui()}
+  const pick=()=>playing(M.a)?M.a:playing(M.r)?M.r:(M.v&&FX.vmode!=='split'&&playing(M.v)?M.v:null);
+  function refresh(){const el=pick();
+    if(!el||!el._an){if(M.src){M.src=null;anV=null;AN=null;vsrc=null;$('vibe').textContent=''}}
+    else if(M.src!==el){M.src=el;vsrc='file';anV=el._an;anReset();anBands(ac.sampleRate/2048);$('vibe').textContent='♪ Ses analiz ediliyor…'}
+    ui()}
+  function ui(){const live=M.ri>=0&&playing(M.r),ext=playing(M.a),vp=!!M.v&&!M.v.paused,sp=FX.vmode==='split';
+    $('vPlay').textContent=vp?'⏸':'▶';$('vctl').hidden=!M.v;$('aPlay').textContent=ext?'⏸':'▶';$('pPlay').textContent=live?'⏸':'▶';
+    document.querySelectorAll('[data-act=vmode]').forEach(b=>b.classList.toggle('on',b.dataset.v===(sp?'split':'own')));
+    $('aud-sec').hidden=!sp;$('mname').textContent=M.au?'🎵 '+M.au:'';
+    const mini=$('mini'),on=live||ext;mini.hidden=!on;if(on)$('miniT').textContent=live?RAD[M.ri].i+' '+RAD[M.ri].n:'🎵 '+M.au;
+    renderRadio()}
+  function renderRadio(){const L=$('plList');if(!L)return;const cur=RAD[M.ri],live=M.ri>=0&&playing(M.r);
+    $('plDrawer').style.setProperty('--acc',cur?cur.c1:'var(--acc)');
+    $('plHeaderTitle').textContent=cur?cur.i+' '+cur.n:'Radyo';
+    $('plSubInfo').textContent=cur?(live?'▶ ':'⏸ ')+cur.t[M.ti]+' · Ses '+(FX.rvol??70)+'%':'Bir radyo seç · önerilen şarkılar kartta';
+    L.innerHTML=RAD.map((r,ri)=>{const on=ri===M.ri,open=ri===M.ex||on;
+      return '<div class="rc'+(on?' on':'')+'" style="--acc:'+r.c1+';background:'+r.pat+',linear-gradient(135deg,'+r.c2+',var(--s1))"><div class="rcH" data-act="rcat" data-i="'+ri+'"><div class="rcI">'+r.i+'</div><div class="rcT"><b>'+r.n+'</b><small>'+(on&&live?'Çalıyor · ':'')+esc(r.mood)+'</small></div></div>'+
+      (open?'<div class="rcL">'+r.t.map((t,ti)=>{const ok=r.ok?r.ok[ti]:null,cu=on&&ti===M.ti&&live;
+        return '<button class="pi'+(cu?' on':'')+'" data-act="rtr" data-ri="'+ri+'" data-i="'+ti+'"'+(ok===false?' disabled title="'+esc(src(ri,ti))+' bulunamadı"':'')+'><span class="num">'+(cu?'▶':ti+1)+'</span><span class="name">'+esc(t)+'</span><small>'+(ok===false?'dosya yok':ok?'hazır':'')+'</small></button>'}).join('')+'</div>':'')+'</div>'}).join('')}
+  async function check(ri){const c=RAD[ri];if(c.ok&&c.ok.length)return;c.ok=[];
+    await Promise.all(c.t.map(async(_,i)=>{try{const r=await fetch(src(ri,i),{method:'HEAD'});c.ok[i]=r.ok&&/^(audio|video)\/|octet-stream/.test(r.headers.get('content-type')||'')}catch(e){c.ok[i]=false}}))}
+  function play(ri,ti){const c=RAD[ri];if(!c||c.ok&&c.ok[ti]===false)return;
+    if(!M.r){M.r=new Audio();M.r.preload='auto';M.r.onended=()=>next(1);M.r.onplay=M.r.onpause=refresh;
+      M.r.onerror=()=>{const c=RAD[M.ri];if(c){c.ok=c.ok||[];c.ok[M.ti]=false}note('Bu şarkı açılamadı: '+src(M.ri,M.ti)+' bulunamadı veya biçim desteklenmiyor.');next(1,true)}}
+    audio();wire(M.r);M.ri=ri;M.ti=ti;M.r.src=src(ri,ti);vol();M.r.play().catch(()=>{});
+    if(playing(M.a))toast('Harici ses de çalıyor; seviyeleri mikserden ayarlayabilirsin.');refresh()}
+  function next(d,skip){const c=RAD[M.ri];if(!c)return;const n=c.t.length,okAt=i=>!c.ok||c.ok[i]!==false;
+    if(d>0&&!skip&&FX.rshuf===false&&FX.rloop===false&&M.ti===n-1){M.r.pause();return}
+    const cand=[...Array(n).keys()].filter(i=>i!==M.ti&&okAt(i));
+    if(!cand.length){if(!skip&&okAt(M.ti)){M.r.currentTime=0;M.r.play().catch(()=>{})}else{M.r.pause();note('Bu kategoride çalınabilir dosya yok: m/'+c.d+'/ klasörünü kontrol et.')}return}
+    let i;if(FX.rshuf!==false&&n>1)i=cand[Math.random()*cand.length|0];else{i=M.ti;do{i=(i+d+n)%n}while(!okAt(i))}
+    play(M.ri,i)}
+  function playCat(ri){const c=RAD[ri],ok=c.t.map((_,i)=>i).filter(i=>c.ok&&c.ok[i]);
+    if(!ok.length){renderRadio();return note('m/'+c.d+'/ klasöründe çalınabilir dosya yok (1.mp3, 2.mp3, 3.mp3).')}
+    play(ri,FX.rshuf===false?ok[0]:ok[Math.random()*ok.length|0])}
+  /* ---- video ---- */
+  function tick(){const v=M.v;if(!v)return;const d=v.duration;if(!M.seeking&&isFinite(d)&&d>0)$('vSeek').value=Math.round(v.currentTime/d*1000);$('vTime').textContent=tf(v.currentTime)+' / '+tf(d)}
+  function setVideo(f){if(!f)return;if(!/^video\//.test(f.type)&&!/\.(mp4|webm|mov|m4v|ogv)$/i.test(f.name))return note('Desteklenmeyen video biçimi. MP4 veya WebM dene.');
+    rmVideo(true);M.vu=URL.createObjectURL(f);const v=document.createElement('video');v.loop=true;v.playsInline=true;v.preload='auto';v.disablePictureInPicture=true;v.src=M.vu;
+    v.onerror=()=>{rmVideo();note('Video oynatılamadı; bu biçim/codec tarayıcıda desteklenmiyor olabilir.')};
+    v.onplay=v.onpause=refresh;v.ontimeupdate=v.onloadedmetadata=v.ondurationchange=tick;
+    M.v=v;M.vz=playing(M.a)||playing(M.r);audio();wire(v);$('screen').appendChild(v);$('screen').classList.add('has');vol();v.play().catch(()=>{});tick();refresh();
+    if(M.vz)toast('Müzik çalıyor: video sessiz başladı. Mikserden "Video" sesini açabilirsin.')}
+  function rmVideo(silent){if(M.v){M.v.pause();M.v.removeAttribute('src');M.v.load();M.v.remove();M.v=null}if(M.vu){URL.revokeObjectURL(M.vu);M.vu=null}M.vz=false;$('screen').classList.remove('has');if(!silent)refresh()}
+  function setAudio(f){if(!f)return;if(!/^audio\//.test(f.type)&&!/\.(mp3|m4a|wav|ogg|aac|flac|mp4|webm)$/i.test(f.name))return note('Desteklenmeyen ses biçimi. MP3, M4A, WAV veya OGG dene.');
+    rmAudio(true);M.au=f.name.replace(/\.[^.]+$/,'');M.auu=URL.createObjectURL(f);const a=new Audio();a.loop=true;a.preload='auto';a.src=M.auu;M.a=a;
+    a.onerror=()=>{rmAudio();note('Ses dosyası oynatılamadı.')};a.onplay=a.onpause=refresh;audio();wire(a);vol();a.play().catch(()=>{});
+    if(playing(M.r))toast('Radyo da çalıyor; seviyeleri mikserden ayarlayabilirsin.');refresh()}
+  function rmAudio(silent){if(M.a){M.a.pause();M.a.removeAttribute('src');M.a.load();M.a=null}if(M.auu){URL.revokeObjectURL(M.auu);M.auu=null}M.au=null;if(!silent)refresh()}
+  function togglePL(f){const d=$('plDrawer'),o=f??!d.classList.contains('open');d.classList.toggle('open',o);$('plTab').classList.toggle('hidden',o);
+    if(o)Promise.all(RAD.map((_,i)=>check(i))).then(renderRadio)}
+  function mount(){
+    $('fvid').onchange=e=>{setVideo(e.target.files[0]);e.target.value=''};$('faud').onchange=e=>{setAudio(e.target.files[0]);e.target.value=''};
+    $('vPlay').onclick=()=>{if(M.v)M.v.paused?M.v.play().catch(()=>{}):M.v.pause()};$('screen').onclick=()=>$('vPlay').click();
+    $('vBack').onclick=()=>{if(M.v)M.v.currentTime=Math.max(0,M.v.currentTime-10)};
+    $('vFwd').onclick=()=>{if(M.v&&isFinite(M.v.duration))M.v.currentTime=Math.min(M.v.duration,M.v.currentTime+10)};
+    $('vSeek').oninput=e=>{if(M.v&&isFinite(M.v.duration)){M.seeking=true;M.v.currentTime=e.target.value/1000*M.v.duration;tick()}};$('vSeek').onchange=()=>{M.seeking=false};
+    $('vRm').onclick=()=>rmVideo();
+    $('aPlay').onclick=()=>{if(!M.a)return note('Önce bir ses dosyası seç.');M.a.paused?M.a.play().catch(()=>{}):M.a.pause()};$('aRm').onclick=()=>rmAudio();
+    $('clr').onclick=()=>{rmVideo();document.querySelectorAll('.dk').forEach(d=>d.hidden=true);document.querySelectorAll('[data-dk]').forEach(b=>b.classList.remove('on'));$('rail').classList.remove('open')};
+    $('col').oninput=e=>{FX.acc=e.target.value;FX.auto=false;vol();resetTheme();saveProf()};
+    document.querySelectorAll('[data-dk]').forEach(b=>b.onclick=()=>{const d=$('dk-'+b.dataset.dk);d.hidden=!d.hidden;b.classList.toggle('on',!d.hidden)});
+    $('openPl').onclick=()=>{$('rail').classList.remove('open');togglePL(true)};$('plTab').onclick=()=>togglePL(true);$('plClose').onclick=()=>togglePL(false);
+    $('pPlay').onclick=()=>{if(playing(M.r))return M.r.pause();if(M.r&&M.ri>=0&&M.r.src){M.r.play().catch(()=>{});return}const ri=M.ex>=0?M.ex:0;check(ri).then(()=>playCat(ri))};
+    $('pPrev').onclick=()=>M.ri>=0&&next(-1);$('pNext').onclick=()=>M.ri>=0&&next(1);
+    $('pShuf').onclick=e=>{FX.rshuf=FX.rshuf===false;e.currentTarget.classList.toggle('on',FX.rshuf!==false);saveProf()};
+    $('pLoop').onclick=e=>{FX.rloop=FX.rloop===false;e.currentTarget.classList.toggle('on',FX.rloop!==false);saveProf()};
+    $('pShuf').classList.toggle('on',FX.rshuf!==false);$('pLoop').classList.toggle('on',FX.rloop!==false);
+    $('miniBtn').onclick=()=>{if(playing(M.r))M.r.pause();else if(playing(M.a))M.a.pause()};
+    $('sndFab').onclick=e=>{e.stopPropagation();$('sndCard').classList.toggle('open')};
+    document.addEventListener('pointerdown',e=>{if(!e.target.closest('#sndDock'))$('sndCard').classList.remove('open')});
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'){togglePL(false);$('sndCard').classList.remove('open')}});
+    vol()}
+  acts.rcat=b=>{const ri=+b.dataset.i;M.ex=ri;renderRadio();check(ri).then(()=>{renderRadio();if(ri===M.ri&&playing(M.r)){M.r.pause();return}playCat(ri)})};
+  acts.rtr=b=>{const ri=+b.dataset.ri;check(ri).then(()=>play(ri,+b.dataset.i))};
+  acts.vmode=b=>{FX.vmode=b.dataset.v;M.vz=false;if(FX.vmode!=='split'&&M.a)M.a.pause();saveProf();vol();refresh()};
+  return{mount,vol,ui,video:()=>M.v,unz:()=>{M.vz=false}}})();
+
+/* ---- Videodan görsel analiz: tek örnekleyici, 8 Hz, 32x18 piksel (hue/doygunluk -> tema vurgusu, parlaklık, hareket) ---- */
+const VA={on:false,b:0,s:0,m:0};
+(()=>{const c=document.createElement('canvas');c.width=32;c.height=18;const x=c.getContext('2d',{willReadFrequently:true});let prev=null,n=0,pm=0;
+  const root=document.documentElement.style,set=()=>{const k=(FX.vfx??60)/100;root.setProperty('--vb',(VA.b*k).toFixed(3));root.setProperty('--vs',(VA.s*k).toFixed(3));root.setProperty('--vm',(VA.m*k).toFixed(3))};
+  setInterval(()=>{const v=Media.video();
+    if(!v||v.paused||v.readyState<2||!Rt.inGame||document.hidden){if(VA.on){VA.on=false;VA.b=VA.s=VA.m=0;prev=null;set()}return}
+    try{x.drawImage(v,0,0,32,18);const d=x.getImageData(0,0,32,18).data,L=new Float32Array(576);let sb=0,ss=0,hx=0,hy=0,hw=0,md=0;
+      for(let i=0,p=0;i<d.length;i+=4,p++){const r=d[i]/255,g=d[i+1]/255,b=d[i+2]/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),sa=mx?(mx-mn)/mx:0;L[p]=.299*r+.587*g+.114*b;sb+=L[p];ss+=sa;
+        if(sa>.25&&mx>.25){let h=0;const df=mx-mn;h=mx===r?((g-b)/df)%6:mx===g?(b-r)/df+2:(r-g)/df+4;h*=60;const w=sa*mx,a=h*Math.PI/180;hx+=Math.cos(a)*w;hy+=Math.sin(a)*w;hw+=w}
+        if(prev)md+=Math.abs(L[p]-prev[p])}
+      const m=prev?Math.min(1,md/576*8):0;prev=L;VA.on=true;VA.b+=(sb/576-VA.b)*.4;VA.s+=(ss/576-VA.s)*.4;VA.m+=(m-VA.m)*.5;set();
+      if(VA.m>.45&&VA.m-pm>.15&&(FX.vfx??60)>0)beat=Math.max(beat,Math.min(1,VA.m)*(FX.vfx??60)/100);pm=VA.m;
+      if(FX.auto&&hw>1&&++n%4===0){const hh=(Math.atan2(hy,hx)*180/Math.PI+360)%360;hue+=((((hh-hue)%360)+540)%360-180)*.35;applyTheme(hue,Math.min(1,ss/576*1.6))}}catch(e){}},125)})();
+
+/* ================= PAGES ================= */
+const kpi=(l,v)=>'<div class="card kpi"><span>'+l+'</span><b>'+v+'</b></div>';
+function chartsHTML(L){
+  const days=[...Array(14)].map((_,i)=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-13+i);return d});
+  const dm=days.map(d=>{const a=+d,b=a+864e5;return L.filter(s=>{const t=+new Date(s.started_at);return t>=a&&t<b}).reduce((x,s)=>x+s.duration_seconds,0)/60});const mx=Math.max(...dm,1);
+  const bars=dm.map((v,i)=>'<div class="bc" title="'+days[i].toLocaleDateString('tr-TR')+': '+v.toFixed(1)+' dk"><i style="height:'+Math.max(2,v/mx*100)+'%"></i><small>'+days[i].getDate()+'</small></div>').join('');
+  const sc=L.filter(s=>s.completed).sort((a,b)=>new Date(a.started_at)-new Date(b.started_at)).slice(-30).map(s=>s.score);let line='<p class="dim">Skor grafiği için tamamlanmış oyun gerekli.</p>';
+  if(sc.length>1){const m=Math.max(...sc,1),pts=sc.map((v,i)=>(i/(sc.length-1)*300).toFixed(1)+','+(70-v/m*64).toFixed(1)).join(' ');line='<svg viewBox="0 0 300 76" class="trend"><polyline points="'+pts+'" fill="none" stroke="var(--acc)" stroke-width="2"/></svg>'}
+  return '<div class="grid2"><div class="card"><h3>Son 14 gün · dakika</h3><div class="bars">'+bars+'</div></div><div class="card"><h3>Skor gelişimi (son '+Math.max(sc.length,0)+' oyun)</h3>'+line+'</div></div>'}
+function statsHTML(){const L=Sess.all(),T=Sess.calc(L);if(!T.games)return '<div class="card"><p class="dim">Henüz kayıtlı oyun yok. Bir oyun oyna; istatistikler gerçek oyun verilerinden burada oluşur.</p></div>';
+  const mt=Object.keys(T.per).sort((a,b)=>T.per[b].time-T.per[a].time);
+  return '<div class="grid4">'+kpi('Toplam süre',fmtT(T.time))+kpi('Oynanan oyun',fmtN(T.games))+kpi('Toplam skor',fmtN(T.score))+kpi('En yüksek skor',fmtN(T.max))+kpi('Ortalama skor',fmtN(T.avg))+kpi('En çok oynanan',esc(nm(T.most)))+kpi('Son oynanan',esc(nm(T.last)))+'</div>'+chartsHTML(L)+
+  '<div class="card"><h3>Mod bazında</h3><div class="tw"><table><tr><th>Mod</th><th>Süre</th><th>Oyun</th><th>Maks.</th><th>Ort.</th><th>Son</th></tr>'+
+  mt.map(m=>{const p=T.per[m];return '<tr><td>'+MODE_IC[m]+' '+esc(nm(m))+'<div class="pbar"><i style="width:'+(p.time/T.time*100).toFixed(0)+'%"></i></div></td><td>'+fmtT(p.time)+'</td><td>'+p.plays+'</td><td>'+fmtN(p.max)+'</td><td>'+(p.n?fmtN(p.sum/p.n):'—')+'</td><td>'+fmtD(p.last)+'</td></tr>'}).join('')+'</table></div></div>'+
+  '<div class="card"><h3>Oyun geçmişi</h3><div class="tw"><table><tr><th>Tarih</th><th>Mod</th><th>Süre</th><th>Skor</th><th>Durum</th></tr>'+
+  L.sort((a,b)=>new Date(b.started_at)-new Date(a.started_at)).slice(0,20).map(s=>'<tr><td>'+fmtD(s.started_at)+'</td><td>'+esc(nm(s.mode))+'</td><td>'+fmtT(s.duration_seconds)+'</td><td>'+fmtN(s.score)+'</td><td>'+(s.completed?'Bitti':'Yarıda')+'</td></tr>').join('')+'</table></div></div>'}
+const ck=(k,l)=>'<label class="rw"><span>'+l+'</span><input type="checkbox" data-fx="'+k+'"'+(FX[k]?' checked':'')+'></label>';
+const sl=(k,l,mx)=>'<label class="rw"><span>'+l+'</span><input type="range" min="0" max="'+mx+'" value="'+(FX[k]??0)+'" data-fx="'+k+'"><b>'+(FX[k]??0)+'</b></label>';
+const authForm=()=>'<div class="card auth"><div class="tabs"><button class="chip on" data-act="tab" data-t="in">Giriş</button><button class="chip" data-act="tab" data-t="up">Hesap oluştur</button></div>'+
+  '<div id="t-in"><input id="lEmail" type="email" placeholder="E-posta" autocomplete="email"><input id="lPass" type="password" placeholder="Şifre" autocomplete="current-password"><button class="btn acc" data-act="login">Giriş yap</button></div>'+
+  '<div id="t-up" hidden><input id="rUser" placeholder="Kullanıcı adı (a-z, 0-9, _ · 3-20)" maxlength="20" autocomplete="username"><input id="rEmail" type="email" placeholder="E-posta" autocomplete="email"><input id="rPass" type="password" placeholder="Şifre (en az 8 karakter)" autocomplete="new-password"><button class="btn acc" data-act="register">Hesap oluştur</button></div>'+
+  '<button class="btn" data-act="google">Google ile devam et</button><p id="amsg" class="dim"></p></div>';
+const Pg={
+  live:null,
+  nf:()=>({t:'Sayfa yok',h:'<section class="card"><h2>404</h2><p>Bu adreste bir sayfa yok.</p><a class="btn acc" data-l href="/">Ana sayfa</a></section>'}),
+  home:()=>{const T=Sess.calc(),last=T.last||'classic';
+    return{t:'Ana Sayfa',h:'<section class="hero card"><h2>NEON TETRİS ARENA</h2><p>6 oyun modu, kendi videon ve müziğin, 10 radyo kategorisi ve 3 tema. İlerlemen kaydedilir.</p><div class="row"><a class="btn acc" data-l href="/game/'+last+'">▶ Hızlı başla · '+esc(nm(last))+'</a><a class="btn" data-l href="/modes">Tüm modlar</a></div></section>'+
+    (T.games?'<div class="grid4">'+kpi('Toplam süre',fmtT(T.time))+kpi('Oynanan oyun',fmtN(T.games))+kpi('En yüksek skor',fmtN(T.max))+kpi('Son oynanan',esc(nm(T.last)))+'</div>':'<p class="dim">Henüz oyun yok. İlk oyununu oyna, istatistiklerin burada görünsün.</p>')}},
+  welcome:()=>({t:'Hoş geldin',h:'<section class="card welcome"><h2>Hoş geldin 👋</h2><p>Hesabınla giriş yaparsan rekorların ve ayarların her cihazda seninle olur. İstersen hesapsız da oynayabilirsin.</p><a class="btn acc" data-l href="/login">Hesabımla giriş yap</a><button class="btn" data-act="guest">Misafir olarak devam et</button></section>'}),
+  login:()=>({t:'Giriş',h:'<section class="pg-s"><h2>Giriş / Hesap oluştur</h2>'+(sb?authForm():'<div class="card"><p>Hesap sunucusuna bağlanılamadı. Misafir olarak devam edebilirsin.</p></div>')+'<p><button class="btn" data-act="guest">Misafir olarak devam et</button></p></section>'}),
+  modes:()=>({t:'Oyun Modları',h:'<h2>🎮 Oyun Modları</h2><div class="grid3">'+Object.keys(MODES).map(m=>{const p=Sess.calc().per[m];
+    return '<a class="card mc2" data-l data-m="'+m+'" href="/game/'+m+'"><span class="mi">'+MODE_IC[m]+'</span><b>'+esc(MODES[m][0])+'</b><p>'+esc(MODES[m][1])+'</p><small>'+(m==='aiplay'?'İzleme modu · istatistiğe işlenmez':p?'Rekor '+fmtN(p.max)+' · '+p.plays+' oyun · '+fmtT(p.time):'Henüz oynanmadı')+'</small></a>'}).join('')+'</div>'}),
+  game:p=>MODES[p.mode]?{t:MODES[p.mode][0],game:true}:{t:'Mod yok',h:'<section class="card"><p>Böyle bir mod yok.</p><a class="btn acc" data-l href="/modes">Modlara dön</a></section>'},
+  settings:()=>{Pg.live=null;return{t:'Ayarlar',h:'<h2>⚙ Ayarlar</h2><div class="card"><h3>Tema</h3><div class="themes">'+[['neon','Neon','#35e6ff','#070914'],['bw','Siyah-Beyaz','#ffffff','#0a0a0a'],['pastel','Pastel','#e08fd0','#f6eefb']].map(([k,n,a,b])=>'<button class="th'+(FX.theme===k?' on':'')+'" data-act="theme" data-v="'+k+'" style="--a:'+a+';--b:'+b+'"><i></i><b>'+n+'</b></button>').join('')+'</div><p class="dim">Tema; arayüzü, düşen blokları, oyun alanını, efektleri ve video görüntüsünü birlikte değiştirir.</p></div>'+
+    '<div class="card"><h3>Ses</h3>'+sl('vol','Ana ses',100)+sl('mvol','Oyun müziği',100)+sl('svol','Efekt sesi',100)+sl('avol','Harici ses',100)+sl('rvol','Radyo',100)+sl('vsnd','Video sesi',100)+ck('vmute','Video/ses varken oyun müziğini kapat')+'</div>'+
+    '<div class="card"><h3>Görsel ve efekt</h3>'+ck('shake','Ekran sarsıntısı')+ck('glow','Parlama efekti')+sl('part','Parçacık yoğunluğu',200)+sl('vfx','Video görsel efekt şiddeti',100)+ck('bass','Müziğe/videoya göre bas efekti')+sl('bsens','Bas hassasiyeti',200)+ck('genre','Şarkı türüne göre blok rengi')+sl('gstr','Tür renk etkisi',100)+ck('auto','Videodan otomatik renk')+ck('vib','Tuşlarda titreşim')+
+    '<label class="rw"><span>Parçacık rengi</span><select data-fx="pmode">'+[['piece','Parça rengi'],['theme','Tema rengi'],['rainbow','Gökkuşağı']].map(([v,n])=>'<option value="'+v+'"'+(FX.pmode===v?' selected':'')+'>'+n+'</option>').join('')+'</select></label></div>'+
+    '<div class="card"><h3>Kontroller</h3><div id="setBody"></div></div><p class="dim">Ayarlar '+(user?'hesabında (veritabanında)':'bu cihazda')+' saklanır.</p>',a:()=>buildSet()}},
+  user:async p=>{if(!sb)return{t:'Profil',h:'<section class="card"><p>Hesap sunucusuna bağlanılamadı.</p></section>'};
+    const r=await sb.rpc('public_profile',{p_username:p.name});if(r.error||!r.data)return{t:'Profil',h:'<section class="card"><h2>Kullanıcı bulunamadı</h2><p class="dim">Böyle bir kullanıcı yok ya da profilini gizlemiş.</p></section>'};
+    const d=r.data,m=d.modes||[];return{t:d.name,h:'<section class="card hero"><h2>👤 '+esc(d.name)+'</h2><p class="dim">@'+esc(d.username)+' · Katılım '+fmtD(d.joined)+'</p></section><div class="grid3">'+kpi('Toplam süre',fmtT(d.totals.time))+kpi('Oynanan oyun',fmtN(d.totals.games))+kpi('En yüksek skor',fmtN(d.totals.max))+'</div>'+
+    '<div class="card"><h3>Başarılar · mod bazında</h3><div class="tw"><table><tr><th>Mod</th><th>Süre</th><th>Oyun</th><th>Maks.</th><th>Ort.</th></tr>'+m.map(x=>'<tr><td>'+(MODE_IC[x.mode]||'')+' '+esc(nm(x.mode))+'</td><td>'+fmtT(x.time)+'</td><td>'+x.n+'</td><td>'+fmtN(x.max)+'</td><td>'+fmtN(x.av)+'</td></tr>').join('')+'</table></div></div>'}},
+  account:()=>{Pg.live=()=>{if(location.pathname==='/account'){const e=$('statsHost');if(e)e.innerHTML=statsHTML()}};
+    const g=lsGet('nt_s_g',[]).length;
+    if(!user)return{t:'Hesabım',h:'<h2>👤 Hesabım</h2><div class="card"><p><b>Misafir olarak oynuyorsun.</b> İlerlemen bu cihazda saklanır. Hesap oluşturursan her cihazdan erişir ve mevcut ilerlemeni aktarabilirsin.</p></div>'+(sb?authForm():'')+'<h3>Bu cihazdaki istatistikler</h3><div id="statsHost">'+statsHTML()+'</div>'};
+    const p=Auth.p||{};return{t:'Hesabım',h:'<h2>👤 Hesabım</h2>'+(g?'<div class="card warn"><p>Bu cihazda <b>'+g+'</b> misafir oyunun var. Hesabına aktarılsın mı? Mevcut hesap verilerin silinmez veya üzerine yazılmaz; veriler birleştirilir.</p><button class="btn acc" data-act="migrate">Hesabıma aktar</button></div>':'')+
+    '<div class="card"><h3>Profil</h3><label class="rw"><span>Görünen ad</span><input id="pName" maxlength="24" value="'+esc(p.name||prof.name)+'"></label><label class="rw"><span>Kullanıcı adı</span><input id="pUser" maxlength="20" value="'+esc(p.username||'')+'"></label><label class="rw"><span>Profilim herkese açık</span><input id="pPub" type="checkbox"'+(p.is_public!==false?' checked':'')+'></label>'+
+    '<div class="row"><button class="btn acc" data-act="saveprof">Kaydet</button>'+(p.username?'<a class="btn" data-l href="/user/'+encodeURIComponent(p.username)+'">Herkese açık profilim</a>':'')+'<button class="btn" data-act="logout">Çıkış yap</button></div><p class="dim">'+esc(user.email||'')+'</p></div><div id="statsHost">'+statsHTML()+'</div>'}}
+};
+
+/* ================= ROUTER ================= */
+const Rt={tk:0,inGame:false,
+  routes:[['/','home'],['/welcome','welcome'],['/login','login'],['/modes','modes'],['/game/:mode','game'],['/user/:name','user'],['/account','account'],['/settings','settings']],
+  match(p){p=p.replace(/\/+$/,'')||'/';const b=p.split('/');for(const[r,n]of Rt.routes){const a=r.split('/');if(a.length!==b.length)continue;const o={};if(a.every((x,i)=>x[0]===':'?(o[x.slice(1)]=decodeURIComponent(b[i]),!!b[i]):x===b[i]))return{n,p:o}}return{n:'nf',p:{}}},
+  go(u,rep){history[rep?'replaceState':'pushState'](null,'',u);return Rt.render()},
+  async render(){const my=++Rt.tk,m=Rt.match(location.pathname);
+    if(!lsGet('ntwel','')&&!user&&!['welcome','login'].includes(m.n))return Rt.go('/welcome',true);
+    if(user&&(m.n==='welcome'||m.n==='login'))return Rt.go('/',true);
+    if(Rt.inGame&&m.n!=='game'){if(state==='play'||state==='pause'){Sess.end(false);setMode(mode)}Rt.inGame=false;resetTheme()}
+    Pg.live=null;let pg;try{pg=await Pg[m.n](m.p)}catch(e){pg={t:'Hata',h:'<section class="card"><p>Sayfa yüklenemedi: '+esc(e.message)+'</p></section>'}}
+    if(my!==Rt.tk)return;
+    document.title=pg.t+' · Neon Tetris Arena';document.body.dataset.v=pg.game?'game':'page';
+    $('view').innerHTML=pg.game?'':pg.h;
+    if(pg.game){Rt.inGame=true;if(m.p.mode!==mode)setMode(m.p.mode)}
+    document.querySelectorAll('#nav a').forEach(a=>{const h=a.getAttribute('href');a.classList.toggle('on',h==='/'?location.pathname==='/':location.pathname.startsWith(h.split('/').slice(0,2).join('/')))});
+    renderHdr();try{pg.a&&pg.a()}catch(e){console.error('[sayfa]',e)}scrollTo(0,0);document.body.classList.add('ready')}};
+document.addEventListener('click',e=>{const a=e.target.closest('a[data-l]');if(a&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&e.button===0){e.preventDefault();$('rail').classList.remove('open');Rt.go(a.getAttribute('href'))}
+  const b=e.target.closest('[data-act]');if(b&&acts[b.dataset.act])acts[b.dataset.act](b,e)});
+addEventListener('popstate',()=>Rt.render());
+document.addEventListener('input',e=>{const t=e.target,k=t.dataset&&t.dataset.fx;if(!k)return;
+  FX[k]=t.type==='checkbox'?t.checked:t.type==='range'?+t.value:t.value;if(t.type==='range'){const b=t.parentNode.querySelector('b');if(b)b.textContent=t.value}
+  if(k==='auto'&&!FX.auto||k==='theme')resetTheme();if(/vol$|^vsnd$|^vfx$/.test(k)){if(k==='vsnd')Media.unz();syncAudioUI()}saveProf()});
+$('vidBtn').onclick=()=>$('rail').classList.toggle('open');$('mclose').onclick=()=>$('rail').classList.remove('open');
+
+/* ---- eylemler ---- */
+const msg=t=>{const e=$('amsg');if(e)e.textContent=t};
+const trErr=m=>/Invalid login/i.test(m)?'E-posta veya şifre hatalı.':/already registered|already been registered/i.test(m)?'Bu e-posta zaten kayıtlı.':/Email not confirmed/i.test(m)?'Önce e-postandaki doğrulama bağlantısına tıkla.':/password/i.test(m)?'Şifre en az 8 karakter olmalı.':m;
+acts.guest=()=>{lsSet('ntwel','g');Rt.go('/')};
+acts.tab=b=>{document.querySelectorAll('.tabs .chip').forEach(c=>c.classList.toggle('on',c===b));$('t-in').hidden=b.dataset.t!=='in';$('t-up').hidden=b.dataset.t!=='up';msg('')};
+acts.theme=b=>{FX.theme=b.dataset.v;resetTheme();saveProf();document.querySelectorAll('.th').forEach(x=>x.classList.toggle('on',x===b))};
+acts.google=async()=>{const r=await sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:Auth.site()+'/'}});if(r.error)msg('Google girişi başarısız: '+r.error.message)};
+acts.login=async b=>{b.disabled=true;msg('Giriş yapılıyor…');const r=await sb.auth.signInWithPassword({email:$('lEmail').value.trim(),password:$('lPass').value});b.disabled=false;msg(r.error?trErr(r.error.message):'')};
+acts.register=async b=>{const u=$('rUser').value.trim().toLowerCase(),e=$('rEmail').value.trim(),p=$('rPass').value;
+  if(!/^[a-z0-9_]{3,20}$/.test(u))return msg('Kullanıcı adı 3-20 karakter; yalnızca a-z, 0-9 ve _ olabilir.');if(p.length<8)return msg('Şifre en az 8 karakter olmalı.');
+  b.disabled=true;msg('Hesap oluşturuluyor…');
+  try{const av=await sb.rpc('username_available',{p});if(av.data===false){msg('Bu kullanıcı adı alınmış.');return}
+    const r=await sb.auth.signUp({email:e,password:p,options:{data:{username:u},emailRedirectTo:Auth.site()+'/'}});
+    if(r.error)msg(trErr(r.error.message));else if(!r.data.session)msg('Hesap oluşturuldu. E-postana gelen doğrulama bağlantısına tıkla, sonra giriş yap.');else msg('')}
+  finally{b.disabled=false}};
+acts.logout=async()=>{Auth.out=true;await sb.auth.signOut();Auth.out=false;try{localStorage.removeItem('ntwel')}catch(e){}Rt.go('/welcome',true)};
+acts.migrate=async b=>{b.disabled=true;try{const n=await Auth.migrate();toast(n+' oyun hesabına aktarıldı.');Rt.render()}catch(e){b.disabled=false;toast('Aktarım başarısız: '+e.message+' (verilerin silinmedi)')}};
+acts.saveprof=async()=>{const name=$('pName').value.trim().slice(0,24)||'Oyuncu',un=$('pUser').value.trim().toLowerCase();
+  if(!/^[a-z0-9_]{3,20}$/.test(un))return toast('Kullanıcı adı 3-20 karakter; a-z, 0-9, _');
+  const r=await sb.from('profiles').update({name,username:un,is_public:$('pPub').checked,updated_at:new Date().toISOString()}).eq('id',user.id).select().maybeSingle();
+  if(r.error)return toast(r.error.code==='23505'?'Bu kullanıcı adı alınmış.':'Kaydedilemedi: '+r.error.message);
+  Auth.p=r.data;prof.name=name;saveProf();renderHdr();toast('Profil kaydedildi.');Rt.render()};
+
+/* ================= BAŞLAT ================= */
+window.Sess=Sess;window.Media=Media;window.Auth=Auth;window.VA=VA;
+(async()=>{
+  try{Media.mount();Sess.recover();await Auth.init();Auth.booted=true;renderHdr();await Rt.render()}
+  catch(e){console.error(e);note('Başlatma hatası: '+e.message)}
+  finally{document.body.classList.add('ready')}})();

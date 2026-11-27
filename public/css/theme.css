@@ -1,0 +1,57 @@
+/* MERKEZİ TEMA SİSTEMİ — tüm renkler burada, <html data-th="neon|bw|pastel"> ile yönetilir.
+   Sayfalar, mod kartları, paneller ve butonlar yalnızca bu değişkenleri kullanır; oyun tuvali (blok/arka plan/efekt) js/game.js'teki PAL/TH ile aynı seçimi izler. */
+:root,html[data-th=neon]{color-scheme:dark;
+  --bg:#05030f;--panel:#0e0a26;--line:#3a2f8f;--text:#f1f0ff;--dim:#9f9bd8;--acc:#00f0ff;--s1:#0a0720;--s2:#150f3a;--s3:#221a5a;--glow:#1d1060;
+  --edge:color-mix(in srgb,var(--acc) 45%,var(--line));--boxfx:0 0 20px color-mix(in srgb,var(--acc) 16%,transparent);--inkacc:#021014;
+  --m-classic:#00f0ff;--m-assist:#ffee00;--m-aiplay:#c13bff;--m-sprint:#ff1f5a;--m-zen:#39ff14;--m-chaos:#ff8a00}
+html[data-th=bw]{color-scheme:dark;
+  --bg:#000;--panel:#0b0b0b;--line:#6b6b6b;--text:#fff;--dim:#b4b4b4;--acc:#fff;--s1:#050505;--s2:#121212;--s3:#1f1f1f;--glow:#101010;
+  --edge:#fff;--boxfx:none;--inkacc:#000;
+  --m-classic:#fff;--m-assist:#fff;--m-aiplay:#fff;--m-sprint:#fff;--m-zen:#fff;--m-chaos:#fff}
+html[data-th=pastel]{color-scheme:light;
+  --bg:#fdeefb;--panel:#ffffffe6;--line:#e0c4f2;--text:#3b2d5e;--dim:#76679c;--acc:#d9529f;--s1:#fff7fd;--s2:#f7e9fc;--s3:#eddcf8;--glow:#ffd9ef;
+  --edge:#e0c4f2;--boxfx:0 8px 22px rgba(190,130,220,.22);--inkacc:#fff;
+  --m-classic:#3ab8e6;--m-assist:#e6a800;--m-aiplay:#9d6bff;--m-sprint:#f0568a;--m-zen:#3dbf7a;--m-chaos:#f08a4a}
+body{color:var(--text);background:radial-gradient(ellipse at 20% 0,var(--glow) 0,transparent 55%),radial-gradient(ellipse at 90% 100%,var(--s3) 0,transparent 50%),var(--bg);background-attachment:fixed}
+html[data-th=bw] body{background:#000}
+html[data-th=pastel] body{background:linear-gradient(135deg,var(--glow),var(--bg) 50%,var(--s2));background-attachment:fixed}
+/* kartlar, paneller */
+.card,.dk,.box,.th,.sndInner,.plDrawer,.plHeader,.plControls{border-color:var(--edge)}
+.card,.dk,.box{background:var(--panel);box-shadow:var(--boxfx)}
+.main{background:radial-gradient(ellipse at 50% 35%,color-mix(in srgb,var(--acc) calc(var(--vb,0)*34%),transparent),transparent 72%),var(--s1);box-shadow:var(--boxfx)}
+html[data-th=bw] .main,html[data-th=bw] .card,html[data-th=bw] .dk{box-shadow:none}
+/* mod kartları (modlar sayfası) — her mod rengi temadan gelir */
+.mc2[data-m=classic]{--c:var(--m-classic)}.mc2[data-m=assist]{--c:var(--m-assist)}.mc2[data-m=aiplay]{--c:var(--m-aiplay)}
+.mc2[data-m=sprint]{--c:var(--m-sprint)}.mc2[data-m=zen]{--c:var(--m-zen)}.mc2[data-m=chaos]{--c:var(--m-chaos)}
+.mc2{background:linear-gradient(135deg,color-mix(in srgb,var(--c) 18%,var(--panel)),var(--panel));border-color:color-mix(in srgb,var(--c) 70%,var(--line))}
+html[data-th=pastel] .mc2 b{color:color-mix(in srgb,var(--c) 70%,#3b2d5e)}
+/* oyun içi başlangıç/bitiş ekranı ve mod seçim ekranı */
+#overlay{background:color-mix(in srgb,var(--bg) 90%,transparent);color:var(--text)}
+#overlay h2,#overlay .big{color:var(--acc)}
+/* butonlar, girişler */
+.btn{background:var(--s2);color:var(--text);border-color:var(--line)}
+.btn:hover{border-color:var(--acc);color:var(--acc)}
+.btn.acc{background:var(--acc);color:var(--inkacc);border-color:var(--acc)}
+.btn.acc:hover{filter:brightness(1.08);color:var(--inkacc)}
+input,select{background:var(--s1);color:var(--text);border-color:var(--line)}
+html[data-th=neon] .btn.acc{box-shadow:0 0 14px color-mix(in srgb,var(--acc) 55%,transparent)}
+html[data-th=bw] .btn{background:#000;border-color:#fff;color:#fff}
+html[data-th=bw] .btn:hover,html[data-th=bw] .btn.acc{background:#fff;color:#000}
+html[data-th=bw] .hero h2,html[data-th=bw] header h1,html[data-th=bw] h1{text-shadow:none}
+html[data-th=pastel] .btn.acc{background:linear-gradient(135deg,#ff8fc4,#b79bff);border-color:transparent;color:#fff}
+html[data-th=pastel] .chip,html[data-th=pastel] .btn{background:#fff}
+html[data-th=pastel] header h1{text-shadow:none}
+/* dokunmatik oyun butonları */
+html[data-th=bw] .ab,html[data-th=bw] .gb .btn{background:#000!important;border-color:#fff!important;color:#fff!important;box-shadow:none!important}
+html[data-th=pastel] .ab,html[data-th=pastel] .gb .btn{background:linear-gradient(135deg,#fff,#f3e4fb)!important;border-color:var(--line)!important;color:var(--text)!important}
+/* radyo çekmecesi ve mikser */
+.sndInner,.plDrawer{background:var(--s1);box-shadow:var(--boxfx)}
+.sndFab,.plTab{background:var(--panel);color:var(--text);border-color:var(--line)}
+.rc{--text:#f4f4ff;--dim:#c1c1de;color:#f4f4ff}
+html[data-th=bw] .rc{filter:grayscale(1)}
+.rcL .pi{width:100%;background:none;border:0;color:inherit;font:inherit;text-align:left}.rcL .pi small{color:var(--dim);font-size:10px}.rcL .pi:disabled{opacity:.45;cursor:not-allowed}
+.srow{grid-template-columns:82px 1fr 38px}.sndInner{width:250px}
+/* yükleme ekranı */
+#boot{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:var(--bg);color:var(--dim);transition:opacity .25s}
+body.ready #boot{opacity:0;pointer-events:none}
+.spin{width:34px;height:34px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--acc);animation:sp .8s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
