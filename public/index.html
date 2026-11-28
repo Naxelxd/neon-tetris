@@ -23,34 +23,36 @@
   <div class="main" id="gameHost">
     <section class="left" id="rail">
       <div class="mbar"><button class="btn" id="mclose" type="button">▲ Kapat (medya çalmaya devam eder)</button></div>
-      <div id="mcard">
-      <div id="screen" aria-label="Medya ekranı">
-        <div id="sinfo"><div id="siIc">📻</div><div id="siCat">Çalan yok</div><div id="siSong">Radyo için sağ kenardaki 📻 sekmesini kullan</div><div id="siTime"></div></div>
-        <div id="vibe"></div>
-      </div>
-      <div id="mplayer">
-        <div class="mpt"><button class="chip" id="mpTarget" type="button">Kaynak yok</button><span id="mpTime">0:00 / 0:00</span></div>
-        <input id="mpSeek" type="range" min="0" max="1000" value="0" aria-label="Zaman çizelgesi" disabled>
-        <div class="mpbtns">
-          <button class="btn" id="mpPrev" type="button" title="Önceki / başa dön" aria-label="Önceki">⏮</button>
-          <button class="btn" id="mpBack" type="button" title="10 sn geri" aria-label="10 saniye geri">⏪</button>
-          <button class="btn acc" id="mpPlay" type="button" title="Oynat / Duraklat" aria-label="Oynat veya duraklat">▶</button>
-          <button class="btn" id="mpFwd" type="button" title="10 sn ileri" aria-label="10 saniye ileri">⏩</button>
-          <button class="btn" id="mpNext" type="button" title="Sonraki" aria-label="Sonraki">⏭</button>
+      <div id="mwrap">
+        <div id="mcard">
+          <div id="screen" aria-label="Medya ekranı">
+            <div id="sinfo"><div id="siIc">📻</div><div id="siCat">Çalan yok</div><div id="siSong">Radyo için sağ kenardaki 📻 sekmesini kullan</div><div id="siTime"></div></div>
+            <div id="vibe"></div>
+          </div>
+          <div id="mplayer">
+            <div class="mpt"><button class="chip" id="mpTarget" type="button">Kaynak yok</button><span id="mpTime">0:00 / 0:00</span></div>
+            <input id="mpSeek" type="range" min="0" max="1000" value="0" aria-label="Zaman çizelgesi" disabled>
+            <div class="mpbtns">
+              <button class="btn" id="mpPrev" type="button" title="Önceki / başa dön" aria-label="Önceki">⏮</button>
+              <button class="btn" id="mpBack" type="button" title="10 sn geri" aria-label="10 saniye geri">⏪</button>
+              <button class="btn acc" id="mpPlay" type="button" title="Oynat / Duraklat" aria-label="Oynat veya duraklat">▶</button>
+              <button class="btn" id="mpFwd" type="button" title="10 sn ileri" aria-label="10 saniye ileri">⏩</button>
+              <button class="btn" id="mpNext" type="button" title="Sonraki" aria-label="Sonraki">⏭</button>
+            </div>
+          </div>
+          <div id="dk-vid"><div class="dki"><div class="dkp">
+            <div class="g2"><label class="btn">🎬 Video seç<input id="fvid" type="file" accept="video/*" hidden></label><button class="btn" id="vRm" type="button">✕ Kaldır</button></div>
+            <div class="seg" role="group" aria-label="Ses kaynağı">
+              <button type="button" class="on" data-act="vmode" data-v="own">🔊 Videonun sesi</button>
+              <button type="button" data-act="vmode" data-v="split">✂ Sesi ayır</button>
+            </div>
+            <div id="aud-sec" hidden>
+              <div class="g2"><label class="btn">🎵 Ses seç<input id="faud" type="file" accept="audio/*,video/mp4" hidden></label><button class="btn" id="aRm" type="button">✕ Kaldır</button></div>
+              <div class="r"><button class="btn" id="aPlay" type="button" aria-label="Ses oynat/duraklat">▶</button><span id="mname" class="dim"></span></div>
+            </div>
+          </div></div></div>
         </div>
-      </div>
-      <button class="btn" id="scrBtn" type="button" title="Video ve ses ayarları" aria-label="Video ve ses ayarları" aria-expanded="false">🖥</button>
-      <div class="dk" id="dk-vid" hidden>
-        <div class="g2"><label class="btn">🎬 Video seç<input id="fvid" type="file" accept="video/*" hidden></label><button class="btn" id="vRm" type="button">✕ Kaldır</button></div>
-        <div class="seg" role="group" aria-label="Ses kaynağı">
-          <button type="button" class="on" data-act="vmode" data-v="own">🔊 Videonun sesi</button>
-          <button type="button" data-act="vmode" data-v="split">✂ Sesi ayır</button>
-        </div>
-        <div id="aud-sec" hidden>
-          <div class="g2"><label class="btn">🎵 Ses seç<input id="faud" type="file" accept="audio/*,video/mp4" hidden></label><button class="btn" id="aRm" type="button">✕ Kaldır</button></div>
-          <div class="r"><button class="btn" id="aPlay" type="button" aria-label="Ses oynat/duraklat">▶</button><span id="mname" class="dim"></span></div>
-        </div>
-      </div>
+        <button class="scrTab" id="scrBtn" type="button" title="Video ve ses ayarları" aria-label="Video ve ses ayarları" aria-expanded="false" aria-controls="dk-vid"><span class="ico">🖥</span><span class="arw">˅</span></button>
       </div>
     </section>
     <section class="game">

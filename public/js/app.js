@@ -178,7 +178,8 @@ const Media=(()=>{
     $('mpNext').onclick=()=>{if(target()==='r')next(1)};
     $('mpSeek').oninput=e=>{const E=el(target());if(E&&isFinite(E.duration)){M.seeking=true;E.currentTime=e.target.value/1000*E.duration;tick()}};$('mpSeek').onchange=()=>{M.seeking=false};
     $('mpTarget').onclick=()=>{const av=srcs();if(av.length<2)return;M.ctl=av[(av.indexOf(target())+1)%av.length];ui()};
-    $('scrBtn').onclick=()=>{const d=$('dk-vid');d.hidden=!d.hidden;$('scrBtn').classList.toggle('on',!d.hidden);$('scrBtn').setAttribute('aria-expanded',String(!d.hidden))};
+    const drw=o=>{$('mwrap').classList.toggle('open',o);$('dk-vid').inert=!o;$('scrBtn').setAttribute('aria-expanded',String(o))};drw(false);
+    $('scrBtn').onclick=()=>drw(!$('mwrap').classList.contains('open'));
     $('vRm').onclick=()=>rmVideo();
     $('aPlay').onclick=()=>{if(!M.a)return note('Önce bir ses dosyası seç.');M.a.paused?M.a.play().catch(()=>{}):M.a.pause()};$('aRm').onclick=()=>rmAudio();
     $('plTab').onclick=()=>togglePL(true);$('plClose').onclick=()=>togglePL(false);
@@ -190,7 +191,7 @@ const Media=(()=>{
     $('miniBtn').onclick=()=>{if(playing(M.r))M.r.pause();else if(playing(M.a))M.a.pause()};
     $('sndFab').onclick=e=>{e.stopPropagation();$('sndCard').classList.toggle('open')};
     document.addEventListener('pointerdown',e=>{if(!e.target.closest('#sndDock'))$('sndCard').classList.remove('open')});
-    document.addEventListener('keydown',e=>{if(e.key==='Escape'){togglePL(false);$('sndCard').classList.remove('open')}});
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'){togglePL(false);$('sndCard').classList.remove('open');drw(false)}});
     vol()}
   acts.rcat=b=>{const ri=+b.dataset.i;M.ex=ri;renderRadio();check(ri).then(()=>{renderRadio();if(ri===M.ri&&playing(M.r)){M.r.pause();return}playCat(ri)})};
   acts.rtr=b=>{const ri=+b.dataset.ri;check(ri).then(()=>play(ri,+b.dataset.i))};
