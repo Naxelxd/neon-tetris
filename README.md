@@ -39,3 +39,11 @@ Google Cloud Console'daki yönlendirme adresi (`https://PROJE.supabase.co/auth/v
 
 ## Oyun hissi (sabit)
 Yan kayma gecikmesi 150 ms, yan kayma hızı 33 ms, hızlı düşme = yer çekiminin 20 katı, kilit süresi 500 ms (15 hamleye kadar sıfırlanır). Kullanıcı değiştiremez; değerler `public/js/game.js` içinde `TIMING` sabitindedir.
+
+## Atmosfer sistemi (video + müzik + oyun)
+Tek bir ses/görüntü analizi hattı kullanılır; ikinci bir AudioContext veya örnekleyici yoktur.
+- **Ses** (`js/game.js` → `analyse`): her medya öğesi için tek `AnalyserNode` (`wire()` ile bağlanır). Bas (30–200 Hz), mid (200–1600 Hz), tiz (1,6–6 kHz) seviyeleri her bant kendi tepesine göre normalize edilir (`EN.b/m/t/a`). Bas vuruşu, mid vuruşu ve tiz vuruşu ayrı tetiklenir; BPM ve tür tahmini mevcut sistemden gelir.
+- **Video** (`js/app.js` → `VA`): mevcut 8 Hz / 32×18 örnekleyici artık baskın 3 renk kümesi ve 4 kenar rengini (sol, sağ, üst, alt) de çıkarır.
+- **Atmosfer katmanı** (`js/app.js` → `Atmo`): düşük çözünürlüklü tek canvas; medya penceresinden dışarı sönümlenen ışık, bas ile yayılan ve mid ile kıvrılan dalgalar, mid ışık lekeleri, tiz kıvılcımları. Kaynak (video/radyo/harici ses) yoksa hiç çizilmez. Ayarlar → «Atmosfer» anahtarı ve şiddet çubuğu.
+- **Blok renkleri** (`retint`): video paleti rengin temelini (ton), müzik türü karakterini (doygunluk, açıklık, kontrast, parlama, tepki) belirler. Tür; radyo kategorisinden, yoksa ses analizinden gelir. Parçalar ayırt edilebilir kalsın diye komşu parçalar farklı açıklıktadır.
+- Tüm efektler yalnızca görsel katmandadır; parça konumu, çarpışma ve zamanlama koduna dokunulmaz. `prefers-reduced-motion` açıksa sarsıntı ve dalga üretimi kapanır.
