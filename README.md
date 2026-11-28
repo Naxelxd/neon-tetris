@@ -4,6 +4,7 @@ Statik site (derleme adımı yalnızca `config.js` üretir). Veritabanı ve giri
 
 ## Klasörler
 - `public/` → site (index.html, css/, js/, `_headers`). Radyo dosyalarını **`public/m/<klasör>/1.mp3, 2.mp3, 3.mp3`** olarak buraya koy (rock, metal, pop, hiphop, edm, synth, lofi, jazz, klasik, turkce). Cloudflare tek dosya sınırı 25 MiB.
+- `public/favicon.svg`, `public/manifest.webmanifest` → site ikonu ve "ana ekrana ekle" bilgisi.
 - `build.mjs` → `public/` → `dist/` kopyalar, ortam değişkenlerinden `dist/js/config.js` üretir.
 - `supabase/schema.sql` → değişmedi; daha önce çalıştırdıysan tekrar gerekmez.
 
@@ -35,3 +36,6 @@ Google Cloud Console'daki yönlendirme adresi (`https://PROJE.supabase.co/auth/v
 
 ## Yerelde deneme
 `.env.example` → `.env` yap, doldur, sonra `npm run dev` (SPA yönlendirmeli yerel sunucu).
+
+## Oyun hissi (sabit)
+Yan kayma gecikmesi 150 ms, yan kayma hızı 33 ms, hızlı düşme = yer çekiminin 20 katı, kilit süresi 500 ms (15 hamleye kadar sıfırlanır). Kullanıcı değiştiremez; değerler `public/js/game.js` içinde `TIMING` sabitindedir.

@@ -1,0 +1,20 @@
+{
+ "name": "Neon Tetris Arena",
+ "short_name": "Neon Tetris",
+ "description": "Videonla ve müziğinle oynanan neon Tetris.",
+ "start_url": "/",
+ "scope": "/",
+ "display": "standalone",
+ "orientation": "any",
+ "background_color": "#05030f",
+ "theme_color": "#05030f",
+ "lang": "tr",
+ "icons": [
+  {
+   "src": "/favicon.svg",
+   "sizes": "any",
+   "type": "image/svg+xml",
+   "purpose": "any"
+  }
+ ]
+}

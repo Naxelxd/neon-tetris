@@ -275,7 +275,7 @@ function draw(dt){
     if((mode==='assist'||mode==='aiplay')&&state==='play'){if(!cur.plan)cur.plan=aiPlan();const p=cur.plan;
       if(p){ctx.strokeStyle=ASTC;ctx.shadowColor=ASTC;ctx.shadowBlur=12;ctx.lineWidth=3;ctx.setLineDash([6,4]);
         p.m.forEach((r,i)=>r.forEach((v,j)=>v&&ctx.strokeRect((p.x+j)*C+2,(p.y+i)*C+2,C-4,C-4)));ctx.setLineDash([]);ctx.shadowBlur=0}}
-    ctx.globalAlpha=1-Math.min(.5,cur.lt/((S.lock/1000)||1)*.5);cur.m.forEach((r,i)=>r.forEach((v,j)=>v&&cur.y+i>=0&&cell(ctx,(cur.x+j)*C,(cur.y+i)*C,COL[cur.k])));ctx.globalAlpha=1}
+    ctx.globalAlpha=1-Math.min(.5,cur.lt/(TIMING.lock/1000)*.5);cur.m.forEach((r,i)=>r.forEach((v,j)=>v&&cur.y+i>=0&&cell(ctx,(cur.x+j)*C,(cur.y+i)*C,COL[cur.k])));ctx.globalAlpha=1}
   flashes=flashes.filter(f=>(f.a-=dt*4)>0);flashes.forEach(f=>{ctx.fillStyle=`rgba(255,255,255,${f.a})`;ctx.fillRect(0,f.y*C,300,C)});
   parts=parts.filter(p=>(p.life-=dt)>0);
   parts.forEach(p=>{p.vy+=500*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;ctx.globalAlpha=Math.max(0,p.life/p.max);ctx.fillStyle=p.color;ctx.shadowColor=p.color;ctx.shadowBlur=8;ctx.fillRect(p.x,p.y,p.sz,p.sz)});
@@ -289,9 +289,9 @@ function frame(t){
   const dt=Math.min(.05,(t-t0)/1000||0);t0=t;pollPad();analyse(dt,t);pulse();
   if(state==='play'){inputTick(dt);
     elapsed+=dt;$('time').textContent=fmt(elapsed);
-    acc+=dt*1000;const iv=mode==='zen'?900:Math.max(70,800*Math.pow(.84,level-1));
+    acc+=dt*1000;const iv=gravIv();
     if(acc>=iv){acc=0;if(!hit(cur.m,cur.x,cur.y+1)){cur.y++;if(cur.y>cur.my){cur.my=cur.y;cur.rs=0}}}
-    if(hit(cur.m,cur.x,cur.y+1)){cur.lt+=dt;if(cur.lt*1000>=S.lock)lock()}else cur.lt=0;
+    if(hit(cur.m,cur.x,cur.y+1)){cur.lt+=dt;if(cur.lt*1000>=TIMING.lock)lock()}else cur.lt=0;
     if(state==='play'&&mode==='chaos'){gt+=dt;if(gt>=10){gt=0;addJunk()}}
     if(state==='play'&&mode==='aiplay'){at+=dt;if(at>.06){at=0;aiStep()}}}
   draw(dt);requestAnimationFrame(frame)}
@@ -299,7 +299,10 @@ function frame(t){
 /* ---------- KONTROLLER ---------- */
 const ACTS=['left','right','soft','cw','ccw','hard','hold','pause','music'];
 const LBL={left:'Sola',right:'Sağa',soft:'Hızlı düş',cw:'Döndür (saat yönü)',ccw:'Ters döndür',hard:'Anında bırak',hold:'Sakla',pause:'Duraklat / Başlat',music:'Müzik aç/kapat'};
-const DEF={keys:{left:'KeyA',right:'KeyD',soft:'KeyS',cw:'KeyL',ccw:'KeyK',hard:'Space',hold:'KeyE',pause:'KeyP',music:'KeyM'},pad:{left:14,right:15,soft:13,cw:0,ccw:1,hard:12,hold:5,pause:9,music:''},das:150,arr:40,sdf:45,lock:500};
+const DEF={keys:{left:'KeyA',right:'KeyD',soft:'KeyS',cw:'KeyL',ccw:'KeyK',hard:'Space',hold:'KeyE',pause:'KeyP',music:'KeyM'},pad:{left:14,right:15,soft:13,cw:0,ccw:1,hard:12,hold:5,pause:9,music:''}};
+/* Sabit oyun hissi (kullanıcı değiştiremez): kilit 0,5 sn + 15 hamle sıfırlama (Tetris Guideline), ARR 2 kare ≈ 33 ms, DAS 150 ms (Puyo Puyo Tetris), hızlı düşme = yer çekimi x20 (en az 1 kare/satır) */
+const TIMING=Object.freeze({das:150,arr:33,lock:500,soft:20});
+const gravIv=()=>mode==='zen'?900:Math.max(70,800*Math.pow(.84,level-1));
 let S=JSON.parse(JSON.stringify(DEF));
 try{const o=JSON.parse(localStorage.getItem('ntset'));if(o)S={...S,...o,keys:{...S.keys,...o.keys},pad:{...S.pad,...o.pad}}}catch(e){}
 const saveS=()=>{try{localStorage.setItem('ntset',JSON.stringify(S))}catch(e){}};
@@ -318,8 +321,8 @@ function release(a){delete dn[a]}
 function inputTick(dt){
   for(const a of ['left','right','soft']){if(dn[a]===undefined)continue;dn[a]+=dt;
     const o=a==='left'?'right':a==='right'?'left':null;if(o&&dn[o]!==undefined&&dn[o]<dn[a])continue;
-    const delay=a==='soft'?0:S.das/1000,rate=Math.max(.008,(a==='soft'?S.sdf:S.arr)/1000);
-    if(dn[a]>delay){rp[a]+=dt;let n=0;while(rp[a]>=rate&&n++<10){rp[a]-=rate;act(a)}}}}
+    const delay=a==='soft'?0:TIMING.das/1000,rate=a==='soft'?Math.max(1/60,gravIv()/TIMING.soft/1000):TIMING.arr/1000;
+    if(dn[a]>=delay-1e-4){if(a!=='soft'&&rp[a]===0)rp[a]=rate;rp[a]+=dt;let n=0;while(rp[a]>=rate&&n++<10){rp[a]-=rate;act(a)}}}}
 function bind(a,t,v){if(v!==''&&v!=null)ACTS.forEach(o=>{if(S[t][o]===v)S[t][o]=''});S[t][a]=v;saveS();help()}
 addEventListener('keydown',e=>{
   if(e.target.tagName==='INPUT'&&e.target.type==='text')return;
@@ -355,14 +358,12 @@ function help(){const k=a=>'<b style="color:var(--text)">'+kname(S.keys[a])+'</b
 function buildSet(){const b=$('setBody');if(!b)return;b.innerHTML='<div class="row" style="color:var(--dim)"><span>Eylem</span><span>Klavye</span><span>Gamepad</span></div>';
   ACTS.forEach(a=>{const r=document.createElement('div');r.className='row';r.innerHTML='<span>'+LBL[a]+'</span>';
     [['keys',kname],['pad',pname]].forEach(([t,f])=>{const x=document.createElement('button');x.className='btn';const on=listening&&listening.a===a&&listening.t===t;x.textContent=on?'Bas…':f(S[t][a]);if(on)x.style.borderColor='var(--acc)';x.onclick=()=>{listening={a,t};buildSet()};r.appendChild(x)});b.appendChild(r)});
-  [['das','Yan kayma gecikmesi (DAS)',50,300,'ms'],['arr','Yan kayma hızı (ARR)',0,100,'ms'],['sdf','Hızlı düşme aralığı',0,120,'ms'],['lock','Yere değince kilit süresi',100,1500,'ms']].forEach(([k,l,mn,mx,u])=>{
-    const r=document.createElement('div');r.className='row sl';r.innerHTML='<span>'+l+'</span><input type="range" min="'+mn+'" max="'+mx+'" value="'+S[k]+'"><span>'+S[k]+u+'</span>';
-    const i=r.querySelector('input'),o=r.lastChild;i.oninput=()=>{S[k]=+i.value;o.textContent=S[k]+u;saveS()};b.appendChild(r)});
   const rs=document.createElement('button');rs.className='btn';rs.textContent='Varsayılanlara dön';rs.onclick=()=>{S=JSON.parse(JSON.stringify(DEF));saveS();buildSet();help()};b.appendChild(rs)}
 
-function toast(t){let d=$('toast');if(!d){d=document.createElement('div');d.id='toast';document.body.appendChild(d)}d.textContent=t;d.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>d.classList.remove('on'),3500)}
+function toast(t){let d=$('toast');if(!d){d=document.createElement('div');d.id='toast';d.setAttribute('role','status');d.setAttribute('aria-live','polite');document.body.appendChild(d)}d.textContent=t;d.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>d.classList.remove('on'),3500)}
 const note=t=>{if(t)toast(t)};
 /* ---------- PROFİL, TEMA, EFEKT ---------- */
+const FX0={theme:'neon',acc:'#00f0ff',auto:true,shake:true,glow:true,part:100,pmode:'piece',vol:100,mvol:100,svol:100,bass:true,bsens:100,vmute:true,vib:true,genre:true,gstr:60,avol:80,rvol:70,vsnd:100,vmode:'own',vfx:60};
 const FX={theme:'neon',acc:'#35e6ff',auto:true,shake:true,glow:true,part:100,pmode:'piece',vol:100,mvol:100,svol:100,bass:true,bsens:100,vmute:true,vib:true,genre:true,gstr:60,avol:80,rvol:70,vsnd:100,vmode:'own',vfx:60};
 let prof,pid='guest',curAcc='#35e6ff',pt=0,hue=190;
 const ls=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
@@ -382,3 +383,4 @@ loadProf(ls('ntcur')||'guest');
 
 const R={ri:-1,ti:-1,loop:true,shuf:true};
 help();setMode('classic');requestAnimationFrame(frame);
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='play'){pause();if(typeof toast==='function')toast('Sekme değişti: oyun duraklatıldı')}});
