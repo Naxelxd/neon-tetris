@@ -44,20 +44,11 @@ const Sess=(()=>{
   function initInfo(){try{localStorage.setItem('nt_t','1');localStorage.removeItem('nt_t');info.ok=true}catch(e){info.ok=false}
     try{navigator.storage&&navigator.storage.persisted&&navigator.storage.persisted().then(p=>{info.persisted=p})}catch(e){}}
   function persist(){try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist().then(p=>{info.persisted=p})}catch(e){}}
-  const migSet=()=>new Set(lsGet('nt_s_g_mig',[]));
-  const guestPending=()=>{const m=migSet();return lsGet('nt_s_g',[]).filter(s=>!m.has(s.id))};
   function streak(L=all()){const d=new Set(L.filter(s=>s.duration_seconds>=3||s.completed).map(s=>new Date(s.started_at).toDateString()));let n=0;const c=new Date();c.setHours(12,0,0,0);if(!d.has(c.toDateString()))c.setDate(c.getDate()-1);while(d.has(c.toDateString())){n++;c.setDate(c.getDate()-1)}return n}
   function today(L=all()){const a=new Date();a.setHours(0,0,0,0);return L.filter(s=>+new Date(s.started_at)>=+a).reduce((x,s)=>x+s.duration_seconds,0)}
-  function exportData(){return JSON.stringify({app:'neon-tetris-arena',v:1,exported:new Date().toISOString(),owner:uid()==='g'?'guest':'account',sessions:all(),settings:{...FX}},null,1)}
-  function importData(txt){const o=JSON.parse(txt);if(!o||o.app!=='neon-tetris-arena'||!Array.isArray(o.sessions))throw new Error('Bu dosya Neon Tetris yedeği değil.');
-    const okm=Object.keys(MODES);
-    const good=o.sessions.filter(s=>s&&typeof s.id==='string'&&s.id.length<64&&okm.includes(s.mode)&&Number.isFinite(+s.duration_seconds)&&+s.duration_seconds>=0&&+s.duration_seconds<=86400&&Number.isFinite(+s.score)&&+s.score>=0&&!isNaN(new Date(s.started_at)))
-      .map(s=>({id:s.id,mode:s.mode,started_at:new Date(s.started_at).toISOString(),duration_seconds:Math.round(+s.duration_seconds),score:Math.round(+s.score),lines:Math.round(+s.lines||0),level:Math.round(+s.level||1),completed:!!s.completed}));
-    const u=uid(),l=lsGet(pk(u),[]),ids=new Set(l.map(x=>x.id));let added=0;good.forEach(s=>{if(!ids.has(s.id)){l.push(s);ids.add(s.id);added++}});
-    lsSet(pk(u),l.slice(-2000));if(u!=='g'&&user)flush();return{added,total:good.length}}
   addEventListener('pagehide',()=>end(false));
   addEventListener('online',flush);
-  return{begin,end,flush,load,recover,all,calc,bestOf,reset,commit,pk,info,initInfo,persist,guestPending,streak,today,exportData,importData}
+  return{begin,end,flush,load,recover,all,calc,bestOf,reset,commit,pk,info,initInfo,persist,streak,today}
 })();
 
 /* ================= HESAP ================= */
@@ -71,8 +62,7 @@ const Auth=(()=>{
       sb.auth.onAuthStateChange((ev,ses)=>{const u=ses?ses.user:null;console.info('[auth]',ev,u?u.id:null);if(ev==='PASSWORD_RECOVERY'){A.rec=true;history.replaceState(null,'','/account');A.booted&&Rt.render()}if((u&&u.id)!==(user&&user.id)){if(!u&&user&&!A.out)note('Oturumun sona erdi. Devam etmek için tekrar giriş yap.');user=u;A.onUser()}})}
     catch(e){sb=null;note('Hesap sunucusuna bağlanılamadı; misafir olarak devam edebilirsin.')}};
   let oq=Promise.resolve();A.onUser=()=>oq=oq.then(()=>A._u()).catch(e=>console.error('[auth] onUser',e));
-  A._u=async()=>{try{if(user){lsSet('ntwel','u');loadProf('u_'+user.id);await A.profile();await Sess.load();await Sess.flush();
-        if(Sess.guestPending().length&&['/login','/welcome','/'].includes(location.pathname))history.replaceState(null,'','/account')}
+  A._u=async()=>{try{if(user){lsSet('ntwel','u');loadProf('u_'+user.id);await A.profile();await Sess.load();await Sess.flush();}
       else{A.p=null;Sess.reset();loadProf('guest')}}catch(e){note('Hesap verisi alınamadı.')}
     renderHdr();if(A.booted)await Rt.render()};
   A.profile=async()=>{const r=await sb.from('profiles').select('*').eq('id',user.id).maybeSingle();let p=r.data;
@@ -82,9 +72,6 @@ const Auth=(()=>{
         if(!w.error)p=w.data;else if(w.error.code!=='23505')break}}
     A.p=p;if(p){prof.name=p.name||prof.name;const th=p.theme||{};Object.keys(th).forEach(k=>{if(k[0]!=='_')FX[k]=th[k]});resetTheme();syncAudioUI()}};
   A.rec=false;
-  A.migrate=async()=>{const g=Sess.guestPending();if(!g.length||!user)return 0;
-    const r=await sb.from('game_sessions').upsert(g.map(s=>({...s,user_id:user.id})),{onConflict:'id',ignoreDuplicates:true});
-    if(r.error)throw r.error;lsSet('nt_s_g_mig',[...new Set([...lsGet('nt_s_g_mig',[]),...g.map(x=>x.id)])]);await Sess.load();return g.length};
   return A})();
 let cst=0;const cloudSoon=()=>{clearTimeout(cst);cst=setTimeout(cloudSave,2500)};
 async function cloudSave(){if(!sb||!user)return;const r=await sb.from('profiles').upsert({id:user.id,name:prof.name,theme:{...prof.th},last_mode:mode,updated_at:new Date().toISOString()});if(r.error)note('Ayarlar hesaba kaydedilemedi: '+r.error.message)}
@@ -254,8 +241,7 @@ const achList=T=>ACH.map(([id,ic,n,d,f,g])=>{const v=f(T);return{id,ic,n,d,g,v,p
 const achHTML=(T,onlyNext)=>{let A=achList(T);if(onlyNext)A=A.filter(a=>!a.done).sort((a,b)=>b.p-a.p).slice(0,3);
   return '<div class="achs">'+A.map(a=>'<div class="ach'+(a.done?' done':'')+'"><span class="ai">'+a.ic+'</span><div class="at"><b>'+esc(a.n)+'</b><small>'+esc(a.d)+'</small><div class="pbar"><i style="width:'+(a.p*100).toFixed(0)+'%"></i></div></div><span class="ap">'+(a.done?'✓':Math.min(a.v,a.g).toLocaleString('tr-TR',{maximumFractionDigits:1})+' / '+a.g.toLocaleString('tr-TR'))+'</span></div>').join('')+'</div>'};
 const storWarn=()=>Sess.info.ok?'':'<div class="card warn"><p><b>Dikkat:</b> Tarayıcı bu cihazda veri saklamayı engelliyor (gizli mod olabilir). İlerlemen sekme kapanınca silinir. Normal pencerede aç ya da hesap oluştur.</p></div>';
-const dataCard=()=>{const n=Sess.all().length,st=Sess.info.persisted===true?'Kalıcı depolama açık.':'Veri tarayıcının yerel depolamasında durur; Safari siteyi 7 gün hiç açmazsan silebilir, tarayıcı verisini temizlersen de gider.';
-  return '<div class="card"><h3>Verilerim</h3><p class="dim">'+n+' oyun kaydı '+(user?'hesabında ve bu cihazda önbellekte.':'bu cihazda.')+' '+(user?'':st)+'</p><div class="row"><button class="btn" data-act="export" type="button">⬇ Verilerimi indir (yedek)</button><label class="btn">⬆ Yedekten yükle<input id="impf" type="file" accept="application/json,.json" hidden></label></div>'+(user?'':'<p class="dim">En güvenlisi hesap oluşturmak: veri her cihazdan erişilir.</p>')+'</div>'};
+const localNote=()=>'<p class="dim">Misafir istatistikleri yalnızca bu cihazın tarayıcısında durur ve gösterim amaçlıdır: hesaba aktarılmaz, sıralamalara girmez. Tarayıcı verisini temizlersen silinir.</p>';
 const ck=(k,l)=>'<label class="rw"><span>'+l+'</span><input type="checkbox" data-fx="'+k+'"'+(FX[k]?' checked':'')+'></label>';
 const sl=(k,l,mx)=>'<label class="rw"><span>'+l+'</span><input type="range" min="0" max="'+mx+'" value="'+(FX[k]??0)+'" data-fx="'+k+'"><b>'+(FX[k]??0)+'</b></label>';
 const authForm=()=>'<div class="card auth"><div class="tabs"><button class="chip on" data-act="tab" data-t="in">Giriş</button><button class="chip" data-act="tab" data-t="up">Hesap oluştur</button></div>'+
@@ -269,7 +255,7 @@ const Pg={
     const rec=L.slice().sort((a,b)=>new Date(b.started_at)-new Date(a.started_at)).slice(0,5);
     const keys=['left','right','soft','cw','ccw','hard','hold','pause','music'].map(a=>'<tr><td>'+esc(LBL[a])+'</td><td><kbd>'+esc(kname(S.keys[a]))+'</kbd></td></tr>').join('');
     return{t:'Ana Sayfa',h:storWarn()+
-    '<section class="hero card"><h2>'+(name?'Hoş geldin, '+esc(name):'NEON TETRİS ARENA')+'</h2><p>'+(user?'İlerlemen hesabında; her cihazdan erişirsin.':'Misafir olarak oynuyorsun. İlerlemen bu cihazda saklanır; hesap açarsan her cihazdan erişirsin.')+'</p>'+
+    '<section class="hero card"><h2>'+(name?'Hoş geldin, '+esc(name):'NEON TETRİS ARENA')+'</h2><p>'+(user?'İlerlemen hesabında; her cihazdan erişirsin.':'Misafir olarak oynuyorsun. İlerlemen yalnızca bu cihazda saklanır ve gösterim amaçlıdır; hesapla oynarsan her cihazdan erişirsin.')+'</p>'+
     '<div class="row"><a class="btn acc big" data-l href="/game/'+last+'">▶ '+(T.games?'Devam et · ':'Oyna · ')+esc(nm(last))+'</a><a class="btn" data-l href="/modes">Tüm modlar</a>'+(user?'':'<a class="btn" data-l href="/login">Giriş / Hesap aç</a>')+'</div></section>'+
     '<div class="grid4">'+kpi('Bugün',fmtT(T.today||0))+kpi('Seri',(T.streak||0)+' gün')+kpi('Toplam süre',fmtT(T.time))+kpi('En yüksek skor',fmtN(T.max))+'</div>'+
     '<div><h3>Hızlı başla</h3><div class="tiles">'+Object.keys(MODES).map(m=>{const p=T.per[m];return '<a class="card mc2 tile" data-l data-m="'+m+'" href="/game/'+m+'"><span class="mi">'+MODE_IC[m]+'</span><b>'+esc(nm(m))+'</b><small>'+(m==='aiplay'?'İzleme modu':p?'Rekor '+fmtN(p.max):'Yeni')+'</small></a>'}).join('')+'</div></div>'+
@@ -277,7 +263,7 @@ const Pg={
     '<div class="card"><h3>Sıradaki başarılar</h3>'+achHTML(T,true)+'<p><a data-l href="/account">Tüm başarılar →</a></p></div></div>'+
     '<div class="grid2"><div class="card"><h3>Kontroller</h3><table class="kt">'+keys+'</table><p class="dim">Tuşları Ayarlar sayfasından değiştirebilirsin. Oyun hissi (yan kayma, hızlı düşme, kilit süresi) orijinal Tetris değerlerine sabittir.</p></div>'+
     '<div class="card"><h3>Oyun modları</h3><ul class="rl">'+Object.keys(MODES).map(m=>'<li><span>'+MODE_IC[m]+' <b>'+esc(nm(m))+'</b></span><small>'+esc(MODES[m][1])+'</small></li>').join('')+'</ul></div></div>'}},
-  welcome:()=>({t:'Hoş geldin',h:'<section class="card welcome"><h2>Hoş geldin 👋</h2><p>Hesabınla giriş yaparsan rekorların ve ayarların her cihazda seninle olur. İstersen hesapsız da oynayabilirsin.</p><a class="btn acc" data-l href="/login">Hesabımla giriş yap</a><button class="btn" data-act="guest">Misafir olarak devam et</button></section>'}),
+  welcome:()=>({t:'Hoş geldin',h:'<section class="card welcome"><h2>Hoş geldin 👋</h2><p>Hesabınla giriş yaparsan rekorların ve ayarların her cihazda seninle olur. İstersen hesapsız da oynayabilirsin; misafir ilerlemesi yalnızca bu cihazda kalır ve hesaba aktarılmaz.</p><a class="btn acc" data-l href="/login">Hesabımla giriş yap</a><button class="btn" data-act="guest">Misafir olarak devam et</button></section>'}),
   login:()=>({t:'Giriş',h:'<section class="pg-s"><h2>Giriş / Hesap oluştur</h2>'+(sb?authForm():'<div class="card"><p>Hesap sunucusuna bağlanılamadı. Misafir olarak devam edebilirsin.</p></div>')+'<p><button class="btn" data-act="guest">Misafir olarak devam et</button></p></section>'}),
   modes:()=>({t:'Oyun Modları',h:'<h2>🎮 Oyun Modları</h2><div class="grid3">'+Object.keys(MODES).map(m=>{const p=Sess.calc().per[m];
     return '<a class="card mc2" data-l data-m="'+m+'" href="/game/'+m+'"><span class="mi">'+MODE_IC[m]+'</span><b>'+esc(MODES[m][0])+'</b><p>'+esc(MODES[m][1])+'</p><small>'+(m==='aiplay'?'İzleme modu · istatistiğe işlenmez':p?'Rekor '+fmtN(p.max)+' · '+p.plays+' oyun · '+fmtT(p.time):'Henüz oynanmadı')+'</small></a>'}).join('')+'</div>'}),
@@ -293,13 +279,13 @@ const Pg={
     const d=r.data,m=d.modes||[];return{t:d.name,h:'<section class="card hero"><h2>👤 '+esc(d.name)+'</h2><p class="dim">@'+esc(d.username)+' · Katılım '+fmtD(d.joined)+'</p></section><div class="grid3">'+kpi('Toplam süre',fmtT(d.totals.time))+kpi('Oynanan oyun',fmtN(d.totals.games))+kpi('En yüksek skor',fmtN(d.totals.max))+'</div>'+
     '<div class="card"><h3>Başarılar · mod bazında</h3><div class="tw"><table><tr><th>Mod</th><th>Süre</th><th>Oyun</th><th>Maks.</th><th>Ort.</th></tr>'+m.map(x=>'<tr><td>'+(MODE_IC[x.mode]||'')+' '+esc(nm(x.mode))+'</td><td>'+fmtT(x.time)+'</td><td>'+x.n+'</td><td>'+fmtN(x.max)+'</td><td>'+fmtN(x.av)+'</td></tr>').join('')+'</table></div></div>'}},
   account:()=>{Pg.live=()=>{if(location.pathname==='/account'){const e=$('statsHost');if(e)e.innerHTML=statsHTML()}};
-    const g=Sess.guestPending().length,T=Sess.calc();
+    const T=Sess.calc();
     const pw='<div class="card'+(Auth.rec?' warn':'')+'"><h3>'+(Auth.rec?'Yeni şifre belirle':'Şifre')+'</h3><div class="row"><input id="np" type="password" placeholder="Yeni şifre (en az 8 karakter)" autocomplete="new-password"><button class="btn acc" data-act="setpass" type="button">'+(Auth.rec?'Şifreyi kaydet':'Şifreyi değiştir')+'</button></div></div>';
-    if(!user)return{t:'Hesabım',h:'<h2>👤 Hesabım</h2>'+storWarn()+'<div class="card"><p><b>Misafir olarak oynuyorsun.</b> İlerlemen bu cihazda saklanır. Hesap oluşturursan her cihazdan erişir ve mevcut ilerlemeni aktarabilirsin.</p></div>'+(sb?authForm():'')+'<h3>Bu cihazdaki istatistikler</h3><div id="statsHost">'+statsHTML()+'</div><div class="card"><h3>Başarılar</h3>'+achHTML(T)+'</div>'+dataCard()};
-    const p=Auth.p||{};return{t:'Hesabım',h:'<h2>👤 Hesabım</h2>'+(Auth.rec?pw:'')+(g?'<div class="card warn"><p>Bu cihazda hesabına henüz aktarılmamış <b>'+g+'</b> misafir oyunun var. Aktarılsın mı? Hesap verilerin silinmez veya üzerine yazılmaz; veriler birleştirilir. Misafir kopyan bu cihazda kalır.</p><button class="btn acc" data-act="migrate">Hesabıma aktar</button></div>':'')+
+    if(!user)return{t:'Hesabım',h:'<h2>👤 Hesabım</h2>'+storWarn()+'<div class="card"><p><b>Misafir olarak oynuyorsun.</b> İlerlemen bu cihazda saklanır. Hesap oluşturursan yeni oyunlarının ilerlemesine her cihazdan erişirsin. Misafir ilerlemesi hesaba aktarılmaz.</p></div>'+(sb?authForm():'')+'<h3>Bu cihazdaki istatistikler</h3><div id="statsHost">'+statsHTML()+'</div><div class="card"><h3>Başarılar</h3>'+achHTML(T)+'</div>'+localNote()};
+    const p=Auth.p||{};return{t:'Hesabım',h:'<h2>👤 Hesabım</h2>'+(Auth.rec?pw:'')+
     '<div class="card"><h3>Profil</h3><label class="rw"><span>Görünen ad</span><input id="pName" maxlength="24" value="'+esc(p.name||prof.name)+'"></label><label class="rw"><span>Kullanıcı adı</span><input id="pUser" maxlength="20" value="'+esc(p.username||'')+'"></label><label class="rw"><span>Profilim herkese açık</span><input id="pPub" type="checkbox"'+(p.is_public!==false?' checked':'')+'></label>'+
     '<div class="row"><button class="btn acc" data-act="saveprof">Kaydet</button>'+(p.username?'<a class="btn" data-l href="/user/'+encodeURIComponent(p.username)+'">Herkese açık profilim</a>':'')+'<button class="btn" data-act="logout">Çıkış yap</button></div><p class="dim">'+esc(user.email||'')+'</p></div>'+
-    '<div id="statsHost">'+statsHTML()+'</div><div class="card"><h3>Başarılar</h3>'+achHTML(T)+'</div>'+dataCard()+(Auth.rec?'':pw)}}
+    '<div id="statsHost">'+statsHTML()+'</div><div class="card"><h3>Başarılar</h3>'+achHTML(T)+'</div>'+(Auth.rec?'':pw)}}
 };
 
 /* ================= ROUTER ================= */
@@ -341,10 +327,6 @@ acts.register=async b=>{const u=$('rUser').value.trim().toLowerCase(),e=$('rEmai
     if(r.error)msg(trErr(r.error.message));else if(!r.data.session)msg('Hesap oluşturuldu. E-postana gelen doğrulama bağlantısına tıkla, sonra giriş yap.');else msg('')}
   finally{b.disabled=false}};
 acts.logout=async()=>{Auth.out=true;await sb.auth.signOut();Auth.out=false;try{localStorage.removeItem('ntwel')}catch(e){}Rt.go('/welcome',true)};
-acts.migrate=async b=>{b.disabled=true;try{const n=await Auth.migrate();toast(n+' oyun hesabına aktarıldı.');Rt.render()}catch(e){b.disabled=false;toast('Aktarım başarısız: '+e.message+' (verilerin silinmedi)')}};
-acts.export=()=>{const b=new Blob([Sess.exportData()],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='neon-tetris-yedek-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),3000);toast('Yedek indirildi.')};
-document.addEventListener('change',e=>{if(e.target&&e.target.id==='impf'){const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>5e6)return toast('Dosya çok büyük.');
-  f.text().then(t=>{const r=Sess.importData(t);toast(r.added+' yeni oyun yüklendi ('+(r.total-r.added)+' zaten vardı).');Rt.render()}).catch(er=>toast('Yüklenemedi: '+er.message))}});
 acts.forgot=async b=>{const e=($('lEmail')||{}).value.trim();if(!/^\S+@\S+\.\S+$/.test(e))return msg('Önce yukarıya e-posta adresini yaz.');b.disabled=true;const r=await sb.auth.resetPasswordForEmail(e,{redirectTo:Auth.site()+'/account'});b.disabled=false;msg(r.error?trErr(r.error.message):'Bu adres kayıtlıysa şifre sıfırlama bağlantısı e-postana gönderildi.')};
 acts.setpass=async b=>{const p=$('np').value;if(p.length<8)return toast('Şifre en az 8 karakter olmalı.');b.disabled=true;const r=await sb.auth.updateUser({password:p});b.disabled=false;if(r.error)return toast('Şifre değiştirilemedi: '+trErr(r.error.message));$('np').value='';Auth.rec=false;toast('Şifren güncellendi.');Rt.render()};
 acts.resetfx=()=>{Object.assign(FX,FX0);resetTheme();syncAudioUI();saveProf();Rt.render();toast('Ayarlar varsayılana döndü.')};
