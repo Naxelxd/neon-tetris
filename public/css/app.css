@@ -94,3 +94,13 @@ html[data-th=bw] #screen:not(.has){filter:grayscale(1)}
 #dk-vid{overflow:auto;justify-content:center;padding:8px;gap:6px}
 #dk-vid .g2{display:grid;grid-template-columns:1fr 1fr;gap:6px}#dk-vid .btn{padding:6px 4px;font-size:12px;text-align:center;cursor:pointer}
 #dk-vid .seg button{padding:6px 2px;font-size:11px}
+
+/* ---- tek parça medya kartı: ekran + oynatıcı + 🖥 şeridi + açılan panel (aynı genişlik, düz yan çizgiler, yalnız dış uçlar yuvarlak) ---- */
+@media (min-width:861px){.left{flex:0 0 clamp(320px,27vw,400px);max-width:none}}
+#mcard{width:min(100%,calc(56dvh*var(--arn)));margin:auto;flex:none;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--edge);border-radius:16px;overflow:hidden;box-shadow:var(--boxfx)}
+#mcard #screen{width:100%;margin:0;border:0;border-radius:0;aspect-ratio:var(--arn)}
+#mcard #mplayer{border:0;border-top:1px solid var(--edge);border-radius:0;background:var(--panel);padding:8px 10px}
+#mcard #scrBtn{align-self:stretch;width:100%;margin:0;border:0;border-top:1px solid var(--edge);border-radius:0;background:var(--s2);padding:5px 0;font-size:17px}
+#mcard #scrBtn:hover,#mcard #scrBtn.on{background:var(--s3)}
+#mcard #dk-vid{width:100%;margin:0;aspect-ratio:var(--arn);border:0;border-top:1px solid var(--edge);border-radius:0;background:var(--s1);box-shadow:none}
+#vibe{position:absolute;left:8px;bottom:5px;z-index:2;min-height:0;font-size:11px;color:#fff;text-shadow:0 0 4px #000,0 0 2px #000;pointer-events:none}

@@ -23,8 +23,10 @@
   <div class="main" id="gameHost">
     <section class="left" id="rail">
       <div class="mbar"><button class="btn" id="mclose" type="button">▲ Kapat (medya çalmaya devam eder)</button></div>
+      <div id="mcard">
       <div id="screen" aria-label="Medya ekranı">
         <div id="sinfo"><div id="siIc">📻</div><div id="siCat">Çalan yok</div><div id="siSong">Radyo için sağ kenardaki 📻 sekmesini kullan</div><div id="siTime"></div></div>
+        <div id="vibe"></div>
       </div>
       <div id="mplayer">
         <div class="mpt"><button class="chip" id="mpTarget" type="button">Kaynak yok</button><span id="mpTime">0:00 / 0:00</span></div>
@@ -49,7 +51,7 @@
           <div class="r"><button class="btn" id="aPlay" type="button" aria-label="Ses oynat/duraklat">▶</button><span id="mname" class="dim"></span></div>
         </div>
       </div>
-      <div id="vibe"></div>
+      </div>
     </section>
     <section class="game">
       <div id="boardWrap"><canvas id="board" width="300" height="600"></canvas>
