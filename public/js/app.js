@@ -283,10 +283,13 @@ const Atmo=(()=>{
     g.clearRect(0,0,W,H);g.globalCompositeOperation='lighter';
     const reach=diag*(.30+.22*A.bk*rx+breathe),base=1.5*A.k;
     /* 1) pencere çevresinden dışarı sönümlenen ışık: çok katmanlı genişleyen yuvarlak dikdörtgenler (merkezde yoğun, köşelere doğru seyrek) */
-    const N=12;for(let i=N-1;i>=0;i--){const f=i/(N-1),e=reach*Math.pow(f,1.3),a=base*Math.pow(1-f,1.7)/(N*.45),col=mixc(P.c[0],P.c[1],f);let gr;
-      if(i&1){gr=g.createLinearGradient(0,R.y-e,0,R.y+R.h+e);gr.addColorStop(0,rgba(P.e[2],a));gr.addColorStop(.5,rgba(col,a));gr.addColorStop(1,rgba(P.e[3],a))}
-      else{gr=g.createLinearGradient(R.x-e,0,R.x+R.w+e,0);gr.addColorStop(0,rgba(P.e[0],a));gr.addColorStop(.5,rgba(col,a));gr.addColorStop(1,rgba(P.e[1],a))}
-      g.fillStyle=gr;rr(R.x-e,R.y-e,R.w+2*e,R.h+2*e,e*.9+6)  ;g.fill()}
+    /* gölge tabanlı gauss sönümü: kademe/bant yok. Şekil tuval dışına çizilir, yalnızca bulanık gölgesi görünür. */
+    const OFF=W+reach*3+200,spd=reach*.08,cm=mixc(P.c[0],P.c[1],.5);
+    const pass=(col,dx,dy,bl,al)=>{g.shadowColor=rgba(col,Math.min(1,al));g.shadowBlur=bl;g.shadowOffsetX=OFF;g.shadowOffsetY=0;g.fillStyle='#000';
+      rr(R.x-spd+dx-OFF,R.y-spd+dy,R.w+2*spd,R.h+2*spd,12);g.fill()};
+    pass(cm,0,0,reach*1.1,.4*base);pass(P.c[0],0,0,reach*.6,.4*base);pass(P.c[0],0,0,reach*.25,.3*base);
+    pass(P.e[0],-R.w*.2,0,reach*.6,.2*base);pass(P.e[1],R.w*.2,0,reach*.6,.2*base);pass(P.e[2],0,-R.h*.2,reach*.6,.2*base);pass(P.e[3],0,R.h*.2,reach*.6,.2*base);
+    g.shadowColor='transparent';g.shadowBlur=0;g.shadowOffsetX=0;
     /* 2) mid: yavaş dolaşan organik ışık lekeleri */
     const sp=REDUCE?0:.18+.25*A.mk;for(let i=0;i<3;i++){const an=A.T*sp+i*2.094,bx=R.cx+Math.cos(an)*(R.w/2+reach*.28)*(1+.15*Math.sin(A.T*.7+i)),by=R.cy+Math.sin(an*1.1)*(R.h/2+reach*.25),rad=reach*(.28+.25*A.mk),
       gr=g.createRadialGradient(bx,by,0,bx,by,rad),a=.2*A.k*(.35+A.mk*1.3);gr.addColorStop(0,rgba(P.c[i],a));gr.addColorStop(1,rgba(P.c[i],0));g.fillStyle=gr;g.fillRect(bx-rad,by-rad,rad*2,rad*2)}
