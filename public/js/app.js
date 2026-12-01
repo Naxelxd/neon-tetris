@@ -204,12 +204,14 @@ const Media=(()=>{
 
 /* ---- Videodan görsel analiz: tek örnekleyici, 8 Hz, 32x18 piksel (hue/doygunluk -> tema vurgusu, parlaklık, hareket) ---- */
 const VA={on:false,b:0,s:0,m:0,pal:false,conf:0,h1:200,cols:[[255,60,120],[120,80,255],[60,200,255]],edge:[[0,0,0],[0,0,0],[0,0,0],[0,0,0]],avg:[0,0,0]};
-(()=>{const c=document.createElement('canvas');c.width=32;c.height=18;const x=c.getContext('2d',{willReadFrequently:true});let prev=null,n=0,pm=0;
-  const root=document.documentElement.style,set=()=>{const k=(FX.vfx??60)/100;root.setProperty('--vb',(VA.b*k).toFixed(3));root.setProperty('--vs',(VA.s*k).toFixed(3));root.setProperty('--vm',(VA.m*k).toFixed(3))};
+/* video renk örnekleyici: zincirli zamanlayıcı; hız Q.vHzE (ayar), ilgili efektler kapalıysa/video yoksa/oyun görünmüyorsa örnekleme yapılmaz */
+(()=>{const c=document.createElement('canvas');c.width=32;c.height=18;const x=c.getContext('2d',{willReadFrequently:true});let prev=null,pm=0,lastTh=0,qb='';
+  const gh=$('gameHost').style,set=()=>{const b=(Math.round(VA.b*Q.vid*50)/50).toFixed(2);if(b!==qb){qb=b;gh.setProperty('--vb',b)}};
   const mixTo=(o,t,k)=>{for(let i=0;i<3;i++)o[i]+=(t[i]-o[i])*k};
-  setInterval(()=>{const v=Media.video();
-    if(!v){if(VA.pal){VA.pal=false;VA.conf=0}}
-    if(!v||v.paused||v.readyState<2||!Rt.inGame||document.hidden){if(VA.on){VA.on=false;VA.b=VA.s=VA.m=0;prev=null;set()}return}
+  const need=()=>Q.master>0&&(Q.vid>0||Q.vpal>0||Q.vblk>0||Q.autoOn);
+  const idle=v=>{if(VA.on){VA.on=false;VA.b=VA.s=VA.m=0;prev=null;set()}if(!v&&VA.pal){VA.pal=false;VA.conf=0}};
+  function tick(){const v=Media.video();
+    if(!v||!need()||v.paused||v.readyState<2||!Rt.inGame||document.hidden){idle(v);return 500}
     try{x.drawImage(v,0,0,32,18);const d=x.getImageData(0,0,32,18).data,L=new Float32Array(576);let sb=0,ss=0,hx=0,hy=0,hw=0,md=0;
       const hb=new Float32Array(48),eg=[[0,0,0],[0,0,0],[0,0,0],[0,0,0]],ec=[0,0,0,0],av=[0,0,0];
       for(let i=0,p=0;i<d.length;i+=4,p++){const r=d[i]/255,g=d[i+1]/255,b=d[i+2]/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),sa=mx?(mx-mn)/mx:0;L[p]=.299*r+.587*g+.114*b;sb+=L[p];ss+=sa;
@@ -226,92 +228,113 @@ const VA={on:false,b:0,s:0,m:0,pal:false,conf:0,h1:200,cols:[[255,60,120],[120,8
         if(bi<0||bw<.35){cols.push(cols.length?cols[0].slice():A.slice());continue}
         let R=0,G=0,B=0,W=0;for(const j of [bi,(bi+11)%12,(bi+1)%12]){W+=hb[j*4];R+=hb[j*4+1];G+=hb[j*4+2];B+=hb[j*4+3];hb[j*4]=hb[j*4+1]=hb[j*4+2]=hb[j*4+3]=0}
         cols.push([R/W,G/W,B/W])}
-      const first=!VA.pal,k=first?1:.35;for(let i=0;i<3;i++)mixTo(VA.cols[i],cols[i],k);mixTo(VA.avg,A,k);
+      const first=!VA.pal,k=first?1:Q.vk;for(let i=0;i<3;i++)mixTo(VA.cols[i],cols[i],k);mixTo(VA.avg,A,k);
       for(let i=0;i<4;i++)mixTo(VA.edge[i],ec[i]?[eg[i][0]/ec[i],eg[i][1]/ec[i],eg[i][2]/ec[i]]:A,k);
       VA.conf+=(Math.min(1,hw/(576*.12))-VA.conf)*(first?1:.3);VA.h1=rgbHue(VA.cols[0]);VA.pal=true;
-      if(VA.m>.45&&VA.m-pm>.15&&(FX.vfx??60)>0)beat=Math.max(beat,Math.min(1,VA.m)*(FX.vfx??60)/100);pm=VA.m;
-      if(FX.auto&&hw>1&&++n%4===0){const hh=(Math.atan2(hy,hx)*180/Math.PI+360)%360;hue+=((((hh-hue)%360)+540)%360-180)*.35;applyTheme(hue,Math.min(1,ss/576*1.6))}}catch(e){}},125)})();
+      if(VA.m>.45&&VA.m-pm>.15&&Q.vid>0)beat=Math.max(beat,Math.min(1,VA.m)*Math.min(1,Q.vid));pm=VA.m;
+      const nt=performance.now();
+      if(Q.autoOn&&hw>1&&nt-lastTh>500){lastTh=nt;const hh=(Math.atan2(hy,hx)*180/Math.PI+360)%360,dh=((hh-hue)%360+540)%360-180;if(Math.abs(dh)>1){hue+=dh*.35;applyTheme(hue,Math.min(1,ss/576*1.6))}}}catch(e){}
+    return 1000/Math.max(1,Q.vHzE)}
+  (function loop(){let d=500;try{d=tick()}catch(e){}setTimeout(loop,d)})()})();
 
 /* ================= ATMOSFER: video penceresinden dışarı yayılan ışık + dalga katmanı =================
-   Tek, düşük çözünürlüklü canvas (CSS ile büyütülür). Çizim döngüsü game.js'teki tek rAF'e bağlıdır (kendi döngüsü yoktur).
-   Veri kaynakları: VA (video paleti), EN/beat/AN (ses analizi), ST (tür karakteri). Kaynak yoksa hiç çizilmez. */
+   Tek, düşük çözünürlüklü canvas. Çizim, game.js'teki tek rAF'e bağlıdır (kendi döngüsü yok), hızı Q.fpsE ile sınırlıdır.
+   Işık: pencere gölgesi bir kez bir "maske"ye çizilir (yalnızca pencere/ayar değişince), her karede maske boyanıp çizilir (shadowBlur yok).
+   Veri: VA (video paleti), EN/beat/AN (ses), ST (tür karakteri), Q (kullanıcı ayarları). Kaynak yoksa hiç çizilmez. */
 const Atmo=(()=>{
   const cv=document.createElement('canvas');cv.id='atmo';cv.setAttribute('aria-hidden','true');cv.hidden=true;document.body.insertBefore(cv,document.body.firstChild);
-  const g=cv.getContext('2d'),root=document.documentElement,P={c:[[255,80,120],[120,90,255],[70,200,255]],e:[[0,0,0],[0,0,0],[0,0,0],[0,0,0]]};
-  const A={on:false,s:.2,W:0,H:0,rect:null,rt:0,adt:0,fr:0,k:0,bk:0,mk:0,tk:0,rings:[],spk:[],T:0,n:0,idle:0,css:'',cssK:-1,ph:null,wait:[]};
+  const g=cv.getContext('2d'),root=document.documentElement,MK=document.createElement('canvas'),mg=MK.getContext('2d');
+  const mglow=document.createElement('div');mglow.id='mglow';mglow.setAttribute('aria-hidden','true');$('mwrap').insertBefore(mglow,$('mwrap').firstChild);
+  const P={c:[[255,80,120],[120,90,255],[70,200,255]],e:[[0,0,0],[0,0,0],[0,0,0],[0,0,0]]};
+  const A={on:false,ds:5,s:.2,W:0,H:0,rect:null,rt:0,adt:0,k:0,bk:0,mk:0,tk:0,rings:[],spk:[],T:0,idle:0,ph:null,dirty:true,mkAt:0,mkKey:'',dom:0,mq:-1,mc:'',tg:null,tgAt:0};
   const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),ease=(c,t,dt,tau)=>c+(t-c)*(1-Math.exp(-dt/tau));
-  const rgba=(c,a)=>'rgba('+(c[0]|0)+','+(c[1]|0)+','+(c[2]|0)+','+a.toFixed(3)+')',mixc=(a,b,f)=>[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,a[2]+(b[2]-a[2])*f];
+  const rgba=(c,a)=>'rgba('+(c[0]|0)+','+(c[1]|0)+','+(c[2]|0)+','+a.toFixed(3)+')',rgb=c=>'rgb('+(c[0]|0)+','+(c[1]|0)+','+(c[2]|0)+')',mixc=(a,b,f)=>[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,a[2]+(b[2]-a[2])*f];
   function rgb2hsl(c){const r=c[0]/255,gg=c[1]/255,b=c[2]/255,mx=Math.max(r,gg,b),mn=Math.min(r,gg,b),d=mx-mn,l=(mx+mn)/2;let h=0;
     if(d){h=mx===r?((gg-b)/d)%6:mx===gg?(b-r)/d+2:(r-gg)/d+4;h*=60;if(h<0)h+=360}return[h,d?d/(1-Math.abs(2*l-1)):0,l]}
   function hsl2rgb(h,s,l){const a=s*Math.min(l,1-l),f=n=>{const k=(n+h/30)%12;return 255*(l-a*Math.max(-1,Math.min(k-3,9-k,1)))};return[f(0),f(8),f(4)]}
   /* ışık için renk: videodan gelen rengi parlat, tür karakteri (ST) doygunluk/açıklığı belirler */
   function tone(c){let[h,s,l]=rgb2hsl(c);s=s<.1?s*1.5:clamp(s*1.25+.1,.3,1);l=clamp(.5+(l-.5)*.4,.45,.68);
     s=clamp(s+(s*ST.sat/90-s)*ST.k,0,1);l=clamp(l+(ST.l/100*.95-l)*ST.k*.7,.4,.78);return hsl2rgb(h,s,l)}
-  function targets(){const v=Media.video();
-    if(v&&VA.pal)return{c:VA.cols.map(tone),e:VA.edge.map(tone)};
-    const hex=Media.catColor();let h=ST.k>.05?ST.h:(typeof hue==='number'?hue:200);
-    if(hex){const q=h2hsl(hex);h=q[0]}
-    const c=[hsl2rgb(h,.85,.58),hsl2rgb((h+45)%360,.8,.56),hsl2rgb((h+320)%360,.8,.6)].map(x=>tone(x));return{c,e:[c[0],c[1],c[2],c[0]]}}
-  function size(){const ds=coarse?7:5;A.s=1/ds;A.W=Math.max(64,Math.ceil(innerWidth/ds));A.H=Math.max(48,Math.ceil(innerHeight/ds));cv.width=A.W;cv.height=A.H;A.rt=0}
+  function genreCols(){const hex=Media.catColor();let h=ST.k>.05?ST.h:(typeof hue==='number'?hue:200);if(hex)h=h2hsl(hex)[0];
+    const c=[hsl2rgb(h,.85,.58),hsl2rgb((h+45)%360,.8,.56),hsl2rgb((h+320)%360,.8,.6)].map(tone);return{c,e:[c[0],c[1],c[2],c[0]]}}
+  /* palet: video rengi ayarı (Q.vpal) 0 ise tür/vurgu paleti, aksi halde ikisinin karışımı */
+  function targets(){const gc=genreCols(),w=Media.video()&&VA.pal?clamp(Q.vpal,0,1):0;if(w<=0)return gc;
+    const vc=VA.cols.map(tone),ve=VA.edge.map(tone);if(w>=1)return{c:vc,e:ve};return{c:vc.map((x,i)=>mixc(gc.c[i],x,w)),e:ve.map((x,i)=>mixc(gc.e[i],x,w))}}
+  const dsNow=()=>(coarse?[10,7,5][Q.qual]:[8,5,4][Q.qual])*Q.dsK;
+  function size(){const ds=dsNow();A.ds=ds;A.s=1/ds;A.W=Math.max(48,Math.ceil(innerWidth/ds));A.H=Math.max(36,Math.ceil(innerHeight/ds));cv.width=A.W;cv.height=A.H;A.rt=0;A.mkKey='';A.dirty=true}
   function rect(){const e=$('mcard'),r=e&&e.getBoundingClientRect(),W=innerWidth,H=innerHeight;
     if(!r||r.width<24||r.height<24||r.bottom<0||r.top>H||r.right<0||r.left>W)return{x:W*.5-90,y:-50,w:180,h:70};return{x:r.left,y:r.top,w:r.width,h:r.height}}
-  function spawn(s,ci,sp){if(REDUCE||A.rings.length>=8)return;A.rings.push({a:0,life:1.6+s*1.1,s,ci,ph:Math.random()*6.283,sp:sp||(.30+.22*s)});A.idle=0}
-  function spark(n){if(REDUCE)return;const R=A.rect;for(let i=0;i<n&&A.spk.length<40;i++){const t=Math.random()*6.283,rx=R.w/2+4,ry=R.h/2+4;
+  function rr(c,x,y,w,h,r){r=Math.max(0,Math.min(r,w/2,h/2));c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
+  const rkey=()=>{const R=A.rect;return A.W+'x'+A.H+'|'+(R.x|0)+','+(R.y|0)+','+(R.w|0)+','+(R.h|0)+'|'+(Q.reach*100|0)};
+  function buildMask(){const R=A.rect,W=A.W,H=A.H,reach=Math.hypot(W,H)*.30*Q.reach;MK.width=W;MK.height=H;mg.globalCompositeOperation='lighter';
+    const OFF=W+reach*3+200,spd=reach*.08,pass=(bl,al)=>{mg.shadowColor='rgba(255,255,255,'+al+')';mg.shadowBlur=bl;mg.shadowOffsetX=OFF;mg.fillStyle='#000';rr(mg,R.x-spd-OFF,R.y-spd,R.w+2*spd,R.h+2*spd,12);mg.fill()};
+    pass(reach*1.1,.4);pass(reach*.6,.4);pass(reach*.25,.3);mg.shadowColor='transparent';mg.shadowBlur=0;mg.shadowOffsetX=0;A.mkKey=rkey();A.mkAt=performance.now()}
+  /* boyanmış maskeler: renk (4'lük adımlarla) veya maske değişince yeniden üretilir; her karede yalnızca tek drawImage */
+  const TC=[0,1].map(()=>{const c=document.createElement('canvas');return{c,x:c.getContext('2d'),k:''}}),q4=c=>(c[0]>>2)+','+(c[1]>>2)+','+(c[2]>>2);
+  /* boyalı maske: renk geçişi (kenar renkleri) maskeye işlenir; renk (4'lük adımlarla) veya maske değişince yeniden üretilir */
+  function tintG(i,c0,cm,c1,horiz){const t=TC[i],k=q4(c0)+'|'+q4(cm)+'|'+q4(c1)+'|'+A.mkKey;
+    if(t.k!==k){t.k=k;if(t.c.width!==A.W||t.c.height!==A.H){t.c.width=A.W;t.c.height=A.H}const R=A.rect,x=t.x;x.globalCompositeOperation='source-over';x.clearRect(0,0,A.W,A.H);x.drawImage(MK,0,0);
+      x.globalCompositeOperation='source-in';const gr=horiz?x.createLinearGradient(R.x,0,R.x+R.w,0):x.createLinearGradient(0,R.y,0,R.y+R.h);
+      gr.addColorStop(0,rgb(c0));gr.addColorStop(.5,rgb(cm));gr.addColorStop(1,rgb(c1));x.fillStyle=gr;x.fillRect(0,0,A.W,A.H)}return t.c}
+  function tint(c,sc,al){if(al<=.004)return;const W=A.W,H=A.H,R=A.rect,x=R.cx*(1-sc),y=R.cy*(1-sc);
+    g.globalAlpha=Math.min(1,al);g.drawImage(c,x,y,W*sc,H*sc);if(al>1){g.globalAlpha=al-1;g.drawImage(c,x,y,W*sc,H*sc)}g.globalAlpha=1}
+  function spawn(s,ci,sp){if(REDUCE||A.rings.length>=[5,8,10][Q.qual])return;A.rings.push({a:0,life:1.6+s*1.1,s,ci,ph:Math.random()*6.283,sp:(sp||(.30+.22*s))*Q.wspd});A.idle=0}
+  function spark(n){if(REDUCE||!A.rect)return;const R=A.rect,mx=[16,40,60][Q.qual];for(let i=0;i<n&&A.spk.length<mx;i++){const t=Math.random()*6.283,rx=R.w/2+4,ry=R.h/2+4;
     A.spk.push({x:R.cx+Math.cos(t)*rx,y:R.cy+Math.sin(t)*ry,vx:Math.cos(t)*(6+Math.random()*14),vy:Math.sin(t)*(6+Math.random()*14)-3,l:.7+Math.random()*.6,m:1.3,c:Math.random()*3|0})}}
-  function path(cx,cy,hw,hh,d,warp,ph){const M=56,T=A.T;g.beginPath();
+  function path(cx,cy,hw,hh,d,warp,ph){const M=[32,48,64][Q.qual],T=A.T;g.beginPath();
     for(let j=0;j<=M;j++){const th=j/M*6.2832,c=Math.cos(th),s=Math.sin(th),ex=Math.sign(c)*Math.sqrt(Math.abs(c)),ey=Math.sign(s)*Math.sqrt(Math.abs(s)),
       w=1+warp*(.6*Math.sin(3*th+T*1.3+ph)+.4*Math.sin(5*th-T*1.9+ph*2)),X=cx+(hw+d)*ex*w,Y=cy+(hh+d)*ey*w;j?g.lineTo(X,Y):g.moveTo(X,Y)}g.closePath()}
-  function rr(x,y,w,h,r){r=Math.max(0,Math.min(r,w/2,h/2));g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
-  function stop(){if(!A.on)return;A.on=false;cv.hidden=true;root.classList.remove('atmo-on');root.style.removeProperty('--ak');root.style.removeProperty('--ac');A.rings.length=0;A.spk.length=0;A.k=A.bk=A.mk=A.tk=0;A.css='';A.cssK=-1}
+  function setRect(){const r=rect(),s=A.s;A.rect={x:r.x*s,y:r.y*s,w:r.w*s,h:r.h*s,cx:(r.x+r.w/2)*s,cy:(r.y+r.h/2)*s}}
+  function stop(){if(!A.on)return;A.on=false;cv.hidden=true;root.classList.remove('atmo-on');mglow.style.opacity=0;A.rings.length=0;A.spk.length=0;A.k=A.bk=A.mk=A.tk=0;A.mq=-1;A.mc=''}
+  function start(){cv.hidden=false;root.classList.add('atmo-on');size();setRect();A.on=true;A.tg=targets();A.tgAt=performance.now();P.c=A.tg.c.map(x=>x.slice());P.e=A.tg.e.map(x=>x.slice());A.idle=0;A.adt=0}
   function frame(dt,t){
     const want=FX.atmo&&Rt.inGame&&FX.theme!=='bw'&&!document.hidden&&Media.live();
     if(!want){stop();return}
-    if(!A.on){A.on=true;cv.hidden=false;root.classList.add('atmo-on');size();const q=targets();P.c=q.c.map(x=>x.slice());P.e=q.e.map(x=>x.slice());A.idle=0;A.fr=0}
-    A.adt+=dt;if(coarse&&(A.fr++&1))return;dt=Math.min(.1,A.adt);A.adt=0;A.T+=dt;
-    if(cv.width!==Math.max(64,Math.ceil(innerWidth/(coarse?7:5)))||cv.height!==Math.max(48,Math.ceil(innerHeight/(coarse?7:5))))size();
-    const now=performance.now();if(now-A.rt>400){A.rt=now;const r=rect(),s=A.s;A.rect={x:r.x*s,y:r.y*s,w:r.w*s,h:r.h*s,cx:(r.x+r.w/2)*s,cy:(r.y+r.h/2)*s}}
-    const R=A.rect,W=A.W,H=A.H,afx=clamp((FX.afx??70)/100,0,1)*(REDUCE?.5:1),rx=Math.min(1.3,RXM),diag=Math.hypot(W,H);
-    /* palet: video değiştikçe yumuşakça takip eder (tau ≈ 1 sn, ani sıçrama yok) */
-    const q=targets(),kc=1-Math.exp(-dt/1);for(let i=0;i<3;i++){for(let j=0;j<3;j++)P.c[i][j]+=(q.c[i][j]-P.c[i][j])*kc}for(let i=0;i<4;i++){for(let j=0;j<3;j++)P.e[i][j]+=(q.e[i][j]-P.e[i][j])*kc}
+    if(!A.on)start();
+    A.adt+=dt;if(A.adt<1/Q.fpsE-.004)return;dt=Math.min(.1,A.adt);A.adt=0;A.T+=dt*Q.wspd;
+    if(dsNow()!==A.ds)size();
+    const now=performance.now();
+    if(!A.rect||(A.dirty&&now-A.rt>120)||now-A.rt>1000){A.rt=now;A.dirty=false;setRect();if(rkey()!==A.mkKey&&(now-A.mkAt>150||!A.mkKey))buildMask()}
+    if(now-A.tgAt>100){A.tg=targets();A.tgAt=now}
+    const R=A.rect,W=A.W,H=A.H,afx=clamp(Q.light,0,1.65)*(REDUCE?.5:1),rx=Math.min(1.3,RXM),diag=Math.hypot(W,H);
+    /* palet: video değiştikçe yumuşakça takip eder (zaman sabiti Q.tau = "renk geçişi yumuşaklığı") */
+    const kc=1-Math.exp(-dt/Q.tau),q=A.tg;for(let i=0;i<3;i++)for(let j=0;j<3;j++)P.c[i][j]+=(q.c[i][j]-P.c[i][j])*kc;for(let i=0;i<4;i++)for(let j=0;j<3;j++)P.e[i][j]+=(q.e[i][j]-P.e[i][j])*kc;
     /* enerji: bas genişleme/daralma, mid dalga bozulması + ışık lekeleri, tiz kıvılcımları sürer */
-    A.bk=ease(A.bk,Math.max(EN.b,beat*.85),dt,A.bk<Math.max(EN.b,beat*.85)?.05:.25);A.mk=ease(A.mk,Math.max(EN.m,EN.hm*.8),dt,.2);A.tk=ease(A.tk,Math.max(EN.t,EN.ht),dt,.12);
-    const tgt=(.3+.7*Math.max(EN.a,beat*.7)+VA.m*.25)*afx;A.k=ease(A.k,Math.min(1,tgt),dt,.35);
-    if(AN&&AN.conf>.5&&AN.period)A.ph=((now/1000-AN.pb)/AN.period)%1;else A.ph=null;
+    const tb=Math.max(EN.b,beat*.85);A.bk=ease(A.bk,tb,dt,A.bk<tb?.05:.25);A.mk=ease(A.mk,Math.max(EN.m,EN.hm*.8),dt,.2);A.tk=ease(A.tk,Math.max(EN.t,EN.ht),dt,.12);
+    const tgt=(.3+.7*Math.max(EN.a,beat*.7)+VA.m*.25)*afx;A.k=ease(A.k,Math.min(1.6,tgt),dt,.35);
+    A.ph=(AN&&AN.conf>.5&&AN.period)?((now/1000-AN.pb)/AN.period)%1:null;
     const breathe=A.ph==null?0:Math.cos(A.ph*6.2832)*.04;
-    A.idle+=dt;if(A.idle>(2.6-1.2*A.k)&&!REDUCE){spawn(.28+VA.m*.4,1,.2)}
+    A.idle+=dt;if(Q.wden>0&&A.idle>(2.6-1.2*A.k)/Math.max(.3,Q.wden)&&!REDUCE)spawn(.28+VA.m*.4,1,.2);
     if(A.tk>.15&&Math.random()<A.tk*dt*30)spark(1);
     g.clearRect(0,0,W,H);g.globalCompositeOperation='lighter';
-    const reach=diag*(.30+.22*A.bk*rx+breathe),base=1.5*A.k;
-    /* 1) pencere çevresinden dışarı sönümlenen ışık: çok katmanlı genişleyen yuvarlak dikdörtgenler (merkezde yoğun, köşelere doğru seyrek) */
-    /* gölge tabanlı gauss sönümü: kademe/bant yok. Şekil tuval dışına çizilir, yalnızca bulanık gölgesi görünür. */
-    const OFF=W+reach*3+200,spd=reach*.08,cm=mixc(P.c[0],P.c[1],.5);
-    const pass=(col,dx,dy,bl,al)=>{g.shadowColor=rgba(col,Math.min(1,al));g.shadowBlur=bl;g.shadowOffsetX=OFF;g.shadowOffsetY=0;g.fillStyle='#000';
-      rr(R.x-spd+dx-OFF,R.y-spd+dy,R.w+2*spd,R.h+2*spd,12);g.fill()};
-    pass(cm,0,0,reach*1.1,.4*base);pass(P.c[0],0,0,reach*.6,.4*base);pass(P.c[0],0,0,reach*.25,.3*base);
-    pass(P.e[0],-R.w*.2,0,reach*.6,.2*base);pass(P.e[1],R.w*.2,0,reach*.6,.2*base);pass(P.e[2],0,-R.h*.2,reach*.6,.2*base);pass(P.e[3],0,R.h*.2,reach*.6,.2*base);
-    g.shadowColor='transparent';g.shadowBlur=0;g.shadowOffsetX=0;
+    /* 1) pencere çevresinden dışarı gauss sönümlü ışık (maske boyanır; merkezde yoğun, köşelere doğru seyrek) */
+    const base=1.5*A.k,sc=1+.35*A.bk*rx+breathe*1.5;
+    if(A.mkKey){const cm=mixc(P.c[0],P.c[1],.5);
+      if(Q.qual>0){tint(tintG(0,P.e[0],cm,P.e[1],true),sc,base*.55);tint(tintG(1,P.e[2],cm,P.e[3],false),sc,base*.45)}else tint(tintG(0,cm,cm,cm,true),sc,base)}
+    const reach=diag*(.30+.22*A.bk*rx+breathe)*Q.reach;
     /* 2) mid: yavaş dolaşan organik ışık lekeleri */
-    const sp=REDUCE?0:.18+.25*A.mk;for(let i=0;i<3;i++){const an=A.T*sp+i*2.094,bx=R.cx+Math.cos(an)*(R.w/2+reach*.28)*(1+.15*Math.sin(A.T*.7+i)),by=R.cy+Math.sin(an*1.1)*(R.h/2+reach*.25),rad=reach*(.28+.25*A.mk),
+    const sp=REDUCE?0:(.18+.25*A.mk)*Q.wspd,np=Q.qual?3:2;for(let i=0;i<np;i++){const an=A.T*sp/Math.max(.25,Q.wspd)+i*2.094,bx=R.cx+Math.cos(an)*(R.w/2+reach*.28)*(1+.15*Math.sin(A.T*.7+i)),by=R.cy+Math.sin(an*1.1)*(R.h/2+reach*.25),rad=reach*(.28+.25*A.mk),
       gr=g.createRadialGradient(bx,by,0,bx,by,rad),a=.2*A.k*(.35+A.mk*1.3);gr.addColorStop(0,rgba(P.c[i],a));gr.addColorStop(1,rgba(P.c[i],0));g.fillStyle=gr;g.fillRect(bx-rad,by-rad,rad*2,rad*2)}
     /* 3) bas dalgaları: pencere kenarından yayılan, mid ile kıvrılan halkalar; mesafeyle sönümlenir */
-    const Rmax=diag*.62,warp=.012+.05*A.mk;g.lineJoin='round';
+    const Rmax=diag*.62*Q.reach,warp=.012+.05*A.mk;g.lineJoin='round';
     for(let i=A.rings.length-1;i>=0;i--){const r=A.rings[i];r.a+=dt;if(r.a>=r.life){A.rings.splice(i,1);continue}
-      const d=r.a*r.sp*diag,f=d/Rmax;if(f>=1){A.rings.splice(i,1);continue}
+      const d=r.a*r.sp*diag*Q.reach,f=d/Rmax;if(f>=1){A.rings.splice(i,1);continue}
       const al=clamp(.55*A.k*r.s*Math.pow(1-r.a/r.life,1.5)*Math.pow(1-f,1.3),0,.55),col=r.ci===2?mixc(P.c[0],[255,255,255],.55):P.c[r.ci],lw=(1.2+2.6*r.s)*(1+f);
-      path(R.cx,R.cy,R.w/2,R.h/2,d,warp*(1+f),r.ph);g.lineWidth=lw*2.6;g.strokeStyle=rgba(col,al*.35);g.stroke();g.lineWidth=lw;g.strokeStyle=rgba(col,al);g.stroke()}
+      path(R.cx,R.cy,R.w/2,R.h/2,d,warp*(1+f),r.ph);
+      if(Q.qual>0){g.lineWidth=lw*2.6;g.strokeStyle=rgba(col,al*.35);g.stroke()}g.lineWidth=lw;g.strokeStyle=rgba(col,al);g.stroke()}
     /* 4) tiz: küçük kıvılcımlar */
     for(let i=A.spk.length-1;i>=0;i--){const p=A.spk[i];p.l-=dt;if(p.l<=0){A.spk.splice(i,1);continue}p.x+=p.vx*dt;p.y+=p.vy*dt;
-      g.fillStyle=rgba(P.c[p.c],clamp(p.l/p.m,0,1)*.8*afx);g.beginPath();g.arc(p.x,p.y,.9,0,6.283);g.fill()}
+      g.fillStyle=rgba(P.c[p.c],clamp(p.l/p.m,0,1)*.8*Math.min(1,afx));g.beginPath();g.arc(p.x,p.y,.9,0,6.283);g.fill()}
     g.globalCompositeOperation='source-over';
-    /* pencere kenarı: CSS değişkenleriyle (≈15 Hz, değişince) ışıldar */
-    if(++A.n%4===0){const c=rgba(P.c[0],1),kq=Math.round((A.bk*.6+A.mk*.2+A.tk*.2)*afx*20)/20;
-      if(kq!==A.cssK){A.cssK=kq;root.style.setProperty('--ak',kq)}
-      if(c.slice(0,10)!==A.css){A.css=c.slice(0,10);root.style.setProperty('--ac','rgb('+(P.c[0][0]|0)+','+(P.c[0][1]|0)+','+(P.c[0][2]|0)+')')}}
+    /* pencere parlaması: gerçek bir öğe, yalnızca opaklık (kompozitör) ve ≈10 Hz'de, değişince */
+    if(now-A.dom>100){A.dom=now;const kq=Math.round(clamp((A.bk*.6+A.mk*.2+A.tk*.2)*Math.min(1,afx),0,1)*12)/12;if(kq!==A.mq){A.mq=kq;mglow.style.opacity=kq}
+      const cs=(P.c[0][0]>>3)+','+(P.c[0][1]>>3)+','+(P.c[0][2]>>3);if(cs!==A.mc){A.mc=cs;mglow.style.setProperty('--ac',rgb(P.c[0]))}}
   }
-  addEventListener('resize',()=>{if(A.on){size()}});
+  addEventListener('resize',()=>{if(A.on)size()});
+  try{new ResizeObserver(()=>{A.dirty=true}).observe($('mcard'))}catch(e){}
   /* oyun olayları (game.js çağırır): yalnızca görsel */
   return{frame,
-    kick:s=>{if(A.on)spawn(.25+.75*s,0)},
+    kick:s=>{if(!A.on||!A.rect)return;if(Math.random()<Math.min(1,Q.wden))spawn(.25+.75*s,0);if(Q.wden>1&&Math.random()<Q.wden-1)spawn(.2+.5*s,1,.36)},
     mid:s=>{if(A.on)A.mk=Math.max(A.mk,s*.8)},
     hi:s=>{if(A.on)spark(1+(s*3|0))},
     drop:()=>{if(!A.on)return;spawn(1,2,.45);setTimeout(()=>A.on&&spawn(.8,0,.38),140);setTimeout(()=>A.on&&spawn(.6,1,.32),300);spark(10)},
@@ -374,7 +397,7 @@ const Pg={
   game:p=>MODES[p.mode]?{t:MODES[p.mode][0],game:true}:{t:'Mod yok',h:'<section class="card"><p>Böyle bir mod yok.</p><a class="btn acc" data-l href="/modes">Modlara dön</a></section>'},
   settings:()=>{Pg.live=null;return{t:'Ayarlar',h:'<h2>⚙ Ayarlar</h2><div class="card"><h3>Tema</h3><div class="themes">'+[['neon','Neon','#35e6ff','#070914'],['bw','Siyah-Beyaz','#ffffff','#0a0a0a'],['pastel','Pastel','#e08fd0','#f6eefb']].map(([k,n,a,b])=>'<button class="th'+(FX.theme===k?' on':'')+'" data-act="theme" data-v="'+k+'" style="--a:'+a+';--b:'+b+'"><i></i><b>'+n+'</b></button>').join('')+'</div><p class="dim">Tema; arayüzü, düşen blokları, oyun alanını, efektleri ve video görüntüsünü birlikte değiştirir.</p></div>'+
     '<div class="card"><h3>Ses</h3>'+sl('vol','Ana ses',100)+sl('mvol','Oyun müziği',100)+sl('svol','Efekt sesi',100)+sl('avol','Harici ses',100)+sl('rvol','Radyo',100)+sl('vsnd','Video sesi',100)+ck('vmute','Video/ses varken oyun müziğini kapat')+'</div>'+
-    '<div class="card"><h3>Görsel ve efekt</h3>'+ck('shake','Ekran sarsıntısı')+ck('glow','Parlama efekti')+sl('part','Parçacık yoğunluğu',200)+sl('vfx','Video görsel efekt şiddeti',100)+ck('atmo','Atmosfer: video ve müzikle yayılan ışık/dalga')+sl('afx','Atmosfer şiddeti',100)+ck('bass','Müziğe/videoya göre bas efekti')+sl('bsens','Bas hassasiyeti',200)+ck('genre','Şarkı türüne göre blok rengi')+sl('gstr','Tür renk etkisi',100)+'<label class="rw"><span>Vurgu rengi</span><input id="col" type="color" data-fx="acc" value="'+(FX.acc==='#35e6ff'?'#00f0ff':FX.acc)+'"></label>'+ck('auto','Videodan otomatik renk')+ck('vib','Tuşlarda titreşim')+
+    (window.fxSection?fxSection():'')+'<div class="card"><h3>Renk ve tema</h3>'+ck('genre','Şarkı türüne göre blok rengi')+sl('gstr','Tür renk etkisi',100)+'<label class="rw"><span>Vurgu rengi</span><input id="col" type="color" data-fx="acc" value="'+(FX.acc==='#35e6ff'?'#00f0ff':FX.acc)+'"></label>'+ck('vib','Tuşlarda titreşim')+
     '<label class="rw"><span>Parçacık rengi</span><select data-fx="pmode">'+[['piece','Parça rengi'],['theme','Tema rengi'],['rainbow','Gökkuşağı']].map(([v,n])=>'<option value="'+v+'"'+(FX.pmode===v?' selected':'')+'>'+n+'</option>').join('')+'</select></label></div>'+
     '<div class="card"><h3>Oyun hissi · sabit</h3><p class="dim">Orijinal lisanslı Tetris oyunlarındaki gibi sabittir ve değiştirilemez.</p><table class="kt"><tr><td>Yan kayma gecikmesi (DAS)</td><td><b>'+TIMING.das+' ms</b></td></tr><tr><td>Yan kayma hızı (ARR)</td><td><b>'+TIMING.arr+' ms</b> (2 kare)</td></tr><tr><td>Hızlı düşme</td><td><b>yer çekiminin '+TIMING.soft+' katı</b></td></tr><tr><td>Yere değince kilit süresi</td><td><b>'+TIMING.lock+' ms</b> (15 hamleye kadar sıfırlanır)</td></tr></table></div>'+
     '<div class="card"><h3>Kontroller</h3><div id="setBody"></div></div><div class="row"><button class="btn" data-act="resetfx" type="button">↺ Görsel/ses ayarlarını varsayılana döndür</button></div><p class="dim">Ayarlar '+(user?'hesabında (veritabanında)':'bu cihazda')+' saklanır.</p>',a:()=>buildSet()}},
@@ -412,8 +435,8 @@ document.addEventListener('click',e=>{const a=e.target.closest('a[data-l]');if(a
   const b=e.target.closest('[data-act]');if(b&&acts[b.dataset.act])acts[b.dataset.act](b,e)});
 addEventListener('popstate',()=>Rt.render());
 document.addEventListener('input',e=>{const t=e.target,k=t.dataset&&t.dataset.fx;if(!k)return;
-  FX[k]=t.type==='checkbox'?t.checked:t.type==='range'?+t.value:t.value;if(t.type==='range'){const b=t.parentNode.querySelector('b');if(b)b.textContent=t.value}
-  if(k==='acc')FX.auto=false;if(k==='auto'&&!FX.auto||k==='theme'||k==='acc')resetTheme();if(/vol$|^vsnd$|^vfx$/.test(k)){if(k==='vsnd')Media.unz();syncAudioUI()}saveProf()});
+  FX[k]=t.type==='checkbox'?t.checked:t.type==='range'?+t.value:t.value;if(t.tagName==='SELECT'&&window.FXP&&FXP[k])FX[k]=+t.value;if(t.type==='range'){const b=t.parentNode.querySelector('b');if(b)b.textContent=t.value}
+  if(k==='acc')FX.auto=false;if(k==='auto'&&!FX.auto||k==='theme'||k==='acc')resetTheme();if(/vol$|^vsnd$|^vfx$/.test(k)){if(k==='vsnd')Media.unz();syncAudioUI()}window.fxChanged&&fxChanged(k);saveProf()});
 $('vidBtn').onclick=()=>$('rail').classList.toggle('open');$('mclose').onclick=()=>$('rail').classList.remove('open');
 
 /* ---- eylemler ---- */
@@ -433,7 +456,7 @@ acts.register=async b=>{const u=$('rUser').value.trim().toLowerCase(),e=$('rEmai
 acts.logout=async()=>{Auth.out=true;await sb.auth.signOut();Auth.out=false;try{localStorage.removeItem('ntwel')}catch(e){}Rt.go('/welcome',true)};
 acts.forgot=async b=>{const e=($('lEmail')||{}).value.trim();if(!/^\S+@\S+\.\S+$/.test(e))return msg('Önce yukarıya e-posta adresini yaz.');b.disabled=true;const r=await sb.auth.resetPasswordForEmail(e,{redirectTo:Auth.site()+'/account'});b.disabled=false;msg(r.error?trErr(r.error.message):'Bu adres kayıtlıysa şifre sıfırlama bağlantısı e-postana gönderildi.')};
 acts.setpass=async b=>{const p=$('np').value;if(p.length<8)return toast('Şifre en az 8 karakter olmalı.');b.disabled=true;const r=await sb.auth.updateUser({password:p});b.disabled=false;if(r.error)return toast('Şifre değiştirilemedi: '+trErr(r.error.message));$('np').value='';Auth.rec=false;toast('Şifren güncellendi.');Rt.render()};
-acts.resetfx=()=>{Object.assign(FX,FX0);resetTheme();syncAudioUI();saveProf();Rt.render();toast('Ayarlar varsayılana döndü.')};
+acts.resetfx=()=>{Object.assign(FX,FX0);resetTheme();syncAudioUI();window.fxApply&&fxApply();saveProf();Rt.render();toast('Ayarlar varsayılana döndü.')};
 acts.guest=()=>{lsSet('ntwel','g');Sess.persist();Rt.go('/')};
 acts.saveprof=async()=>{const name=$('pName').value.trim().slice(0,24)||'Oyuncu',un=$('pUser').value.trim().toLowerCase();
   if(!/^[a-z0-9_]{3,20}$/.test(un))return toast('Kullanıcı adı 3-20 karakter; a-z, 0-9, _');

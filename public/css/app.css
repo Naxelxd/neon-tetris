@@ -140,4 +140,25 @@ kbd{font:inherit;font-size:12px;padding:2px 8px;border:1px solid var(--edge);bor
 #atmo[hidden]{display:none}
 .stage{position:relative}
 html.atmo-on body[data-v=game] .main{background:radial-gradient(ellipse at 50% 35%,color-mix(in srgb,var(--acc) calc(var(--vb,0)*34%),transparent),transparent 72%),color-mix(in srgb,var(--s1) 30%,transparent)}
-html.atmo-on body[data-v=game] #mwrap #mcard{box-shadow:0 0 calc(8px + var(--ak,0)*38px) color-mix(in srgb,var(--ac,var(--acc)) calc(22% + var(--ak,0)*48%),transparent)}
+
+#mwrap{isolation:isolate}
+#mglow{display:none;position:absolute;left:0;right:0;top:0;bottom:27px;border-radius:16px;pointer-events:none;z-index:-1;opacity:0;box-shadow:0 0 44px 8px var(--ac,var(--acc));will-change:opacity}
+html.atmo-on #mglow{display:block}
+#board{will-change:transform}
+
+/* ---- efekt ayarları ---- */
+.profs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:6px 0 10px}
+.profs button,.seg4 button{font:inherit;font-size:12px;padding:8px 4px;color:var(--text);background:var(--s2);border:1px solid var(--line);border-radius:10px;cursor:pointer}
+.profs button.on,.seg4 button.on{border-color:var(--acc);color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.profs #fxCus{cursor:default;opacity:.55}.profs #fxCus.on{opacity:1}
+.lvr{display:grid;grid-template-columns:1fr minmax(200px,300px);gap:6px 14px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.lvt b{display:block;font-size:14px}.lvt small{color:var(--dim);font-size:12px;line-height:1.4}
+.lvt em{font-style:normal;font-size:11px;font-weight:400;color:var(--acc);border:1px solid var(--acc);border-radius:999px;padding:0 6px;margin-left:6px}
+.seg4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.fxacc{width:100%;display:flex;align-items:center;gap:8px;margin-top:10px;font:inherit;font-weight:700;color:var(--acc);background:var(--s1);border:1px solid var(--edge);border-radius:10px;padding:10px 12px;cursor:pointer;text-align:left}
+.fxacc .arw{display:inline-block;transition:transform .25s}.fxacc[aria-expanded=true] .arw{transform:rotate(180deg)}
+.fxadv{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .28s cubic-bezier(.22,1,.36,1),visibility .28s}
+.fxadv.open{grid-template-rows:1fr;visibility:visible}.fxadv>div{min-height:0;overflow:hidden}
+.fxg h4{margin:14px 0 2px;font-size:13px;color:var(--acc)}
+.fxr span small{display:block;color:var(--dim);font-size:11px;line-height:1.35}
+@media(max-width:600px){.lvr{grid-template-columns:1fr}.profs{grid-template-columns:repeat(2,1fr)}.rw{grid-template-columns:1fr minmax(100px,1fr) 46px}}
